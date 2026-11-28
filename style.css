@@ -704,3 +704,12 @@ code { background: var(--bg); padding: 1px 6px; border-radius: 6px; font-size: .
 .sent-words .hit { color: var(--good); font-weight: 600; }
 .sent-words .miss { color: var(--bad); text-decoration: underline wavy; font-weight: 600; }
 .sent-item.fresh { border-color: var(--good); box-shadow: 0 0 0 2px var(--good-bg); }
+
+/* Shadow a video: time range and parts */
+.v-times { align-items: center; gap: 10px; margin-top: 10px; }
+.v-time { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: .9rem; margin: 0; }
+.v-time input { width: 96px; padding: 8px 10px; font: inherit; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); text-align: center; font-variant-numeric: tabular-nums; }
+.v-time-hint { font-size: .82rem; flex: 1 1 220px; }
+.v-partbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; margin: 10px 0 0; }
+.v-partpick select { padding: 7px 10px; font: inherit; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--text); max-width: 100%; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

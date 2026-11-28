@@ -46,6 +46,9 @@ It is one of the fastest ways to sound natural, and now you can do it with **any
 3. **Repeat it.** The page records you and gives you a score for your words, your speed and your melody.
 4. **Compare.** Play the speaker and your own voice side by side, as many times as you want.
 5. **Keep going.** Turn on *Go on by itself* and shadow a whole talk, sentence after sentence.
+6. **Long videos in parts.** A video longer than 20 minutes is cut into **10-minute parts**: pick a part, then *Next part ▶*.
+   You can also type a **start and end time** (like `1:20:00` to `1:35:00`), and a link with a time (`&t=1h20m`) opens the part with that moment.
+   *My videos* remembers which part you are on and how you did in each part.
 6. **Come back to it.** *My videos* keeps every video you practised, with your place and scores. Continue where you stopped, jump to your weak sentences, or start over for a new round.
 
 <p align="center">
@@ -254,7 +257,7 @@ Signed-in students' pronunciation data is saved in the `pron` field of their `us
 ## Caption helper (worker/)
 
 A small Cloudflare Worker (free plan) at https://pewe-captions.practice-english-ehsan.workers.dev.
-`GET /captions?v=<YouTube link or id>` answers with the captions as JSON. It only answers this site and localhost.
+`GET /captions?v=<YouTube link or id>&lang=en|es[&from=<s>&to=<s>]` answers with the captions as JSON (only the asked time range, plus the video's length). It only answers this site and localhost.
 It uses YouTube's unofficial player address, so it can stop working if YouTube changes it; the page then asks for the transcript.
 
 ```

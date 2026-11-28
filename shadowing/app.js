@@ -851,7 +851,7 @@
       return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : '';
     } catch (e) { return ''; }
   }
-  const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const mmss = (t) => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 
   // Caption pieces [{t, d, w}] -> sentences [{text, start, end}].
   // Each piece is cut into words with an estimated time. With punctuation (captions written by people)
@@ -1018,45 +1018,119 @@
     });
   }
 
-  // ---- loading a video ----
-  function vMsg(html) { $('vMsg').innerHTML = html; }
-  $('vForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const id = ytId($('vLink').value);
-    if (!id) return vMsg('Please paste a YouTube link, for example https://www.youtube.com/watch?v=…');
-    const known = videoById(id);
-    if (known) { $('vLink').value = ''; return startVideo(known); }
-    if (!CAPTIONS_API) { $('vPasteBox').open = true; return vMsg('Finding the captions by link is not switched on yet. Please paste the transcript below.'); }
-    $('vLoad').disabled = true; vMsg('Finding the sentences…');
-    let data = null;
+  // ---- time ranges and parts of long videos ----
+  // A video longer than 20 minutes (or a chosen time range longer than that) is practised in 10-minute parts:
+  // only the part being practised is loaded and kept; each finished part keeps a short summary.
+  const PART_SEC = 600, LONG_SEC = 1200;
+  // "1:20:00", "45:30", "1h20m", "20m", "90s", or a plain number of minutes -> seconds; '' -> null; NaN when it is not a time
+  function parseTime(v) {
+    const t = String(v || '').trim().toLowerCase().replace(/\s+/g, '');
+    if (!t) return null;
+    let m;
+    if ((m = t.match(/^(\d+):(\d{1,2}):(\d{1,2})$/))) return +m[1] * 3600 + +m[2] * 60 + +m[3];
+    if ((m = t.match(/^(\d+):(\d{1,2})$/))) return +m[1] * 60 + +m[2];
+    if ((m = t.match(/^(?:(\d+)h)?(?:(\d+)m(?:in)?)?(?:(\d+)s?)?$/)) && (m[1] || m[2]) ) return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0);
+    if (/^\d+$/.test(t)) return +t * 60;
+    if ((m = t.match(/^(\d+)s$/))) return +m[1];
+    return NaN;
+  }
+  const fmtTime = (t) => { t = Math.max(0, Math.round(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
+  // the start time in a YouTube link: &t=1h20m30s, &t=4830, ?start=4830
+  function linkStart(link) {
     try {
-      const r = await fetch(`${CAPTIONS_API}/captions?v=${encodeURIComponent(id)}&lang=${L.code}`);
-      data = await r.json();
-    } catch (err) { data = { error: 'failed', message: 'Could not reach the caption helper.' }; }
-    $('vLoad').disabled = false;
+      const u = new URL(/^https?:\/\//i.test(link) ? link : 'https://' + link);
+      const v = u.searchParams.get('t') || u.searchParams.get('start') || (u.hash.match(/t=([\dhms]+)/) || [])[1];
+      if (!v) return null;
+      if (/^\d+s?$/.test(v)) return parseInt(v, 10);
+      const x = parseTime(v);
+      return Number.isFinite(x) ? x : null;
+    } catch (e) { return null; }
+  }
+  // The parts of a video: [{ from, to }] (one part when the range is 20 minutes or shorter; [] for an old entry without a length)
+  function partsOf(v) {
+    if (!v || !v.span || !v.duration) return [];
+    const a = v.span.from || 0, b = Math.min(v.span.to ?? v.duration, v.duration);
+    if (b - a <= LONG_SEC) return [{ from: a, to: b }];
+    const out = [];
+    for (let t = a; t < b; t += PART_SEC) out.push({ from: t, to: Math.min(b, t + PART_SEC) });
+    if (out.length > 1 && out[out.length - 1].to - out[out.length - 1].from < 120) { const last = out.pop(); out[out.length - 1].to = last.to; } // no 1-minute last part
+    return out;
+  }
+  async function fetchRange(id, from, to) {
+    try {
+      const q = `v=${encodeURIComponent(id)}&lang=${L.code}${from != null ? `&from=${Math.floor(from)}` : ''}${to != null ? `&to=${Math.ceil(to)}` : ''}`;
+      const r = await fetch(`${CAPTIONS_API}/captions?${q}`);
+      return await r.json();
+    } catch (err) { return { error: 'failed', message: 'Could not reach the caption helper.' }; }
+  }
+  const inPart = (words, p) => words.filter((w) => w.t < p.to && w.t + (w.d || 0) > p.from);
+  // The sentences of a part: each sentence belongs to the part where it starts (words a little past the edges
+  // are loaded so that a sentence across the line stays whole).
+  const EDGE = 30;
+  const sentsOfPart = (words, p) => buildSentences(inPart(words, { from: p.from - EDGE, to: p.to + EDGE }))
+    .filter((x) => x.start + 0.2 >= p.from - 0.05 && x.start + 0.2 < p.to);
+  function captionError(data) {
     if (data.error === 'no-captions') {
       $('vPasteBox').open = false;
       return vMsg(`${esc(data.message || `This video has no ${L.name} captions.`)}<br>Please try another video. Tip: on YouTube, videos with captions show a <b>CC</b> button, and in search you can choose <b>Filters → Subtitles/CC</b>.`);
     }
-    if (data.error) { $('vPasteBox').open = true; return vMsg(`${esc(data.message || 'Could not get the captions.')} You can paste the transcript below instead.`); }
-    startVideo({ id, title: data.title, auto: data.auto, sents: buildSentences(data.words) });
+    $('vPasteBox').open = true;
+    return vMsg(`${esc(data.message || 'Could not get the captions.')} You can paste the transcript below instead.`);
+  }
+
+  // ---- loading a video ----
+  function vMsg(html) { $('vMsg').innerHTML = html; }
+  $('vForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const link = $('vLink').value;
+    const id = ytId(link);
+    if (!id) return vMsg('Please paste a YouTube link, for example https://www.youtube.com/watch?v=…');
+    const fromIn = parseTime($('vFrom').value), toIn = parseTime($('vTo').value);
+    if (Number.isNaN(fromIn) || Number.isNaN(toIn)) return vMsg('Please write the times like <b>1:20:00</b> (hours:minutes:seconds) or <b>45:30</b> (minutes:seconds).');
+    if (fromIn != null && toIn != null && toIn <= fromIn) return vMsg('The end time must be after the start time.');
+    const custom = fromIn != null || toIn != null;
+    const at = custom ? null : linkStart(link); // a time in the link opens the part with that moment
+    const known = videoById(id);
+    if (known && !custom && at == null) { $('vLink').value = ''; return startVideo(known); }
+    if (!CAPTIONS_API) { $('vPasteBox').open = true; return vMsg('Finding the captions by link is not switched on yet. Please paste the transcript below.'); }
+    $('vLoad').disabled = true; vMsg('Finding the sentences…');
+    // first 20 minutes of the range: enough for a short video, and it tells the video's length
+    const span = { from: fromIn || 0, to: toIn };
+    const first = await fetchRange(id, Math.max(0, span.from - EDGE), (toIn != null ? Math.min(toIn, span.from + LONG_SEC) : span.from + LONG_SEC) + EDGE);
+    $('vLoad').disabled = false;
+    if (first.error) return captionError(first);
+    const duration = first.duration || 0;
+    if (span.from >= duration && duration) return vMsg(`This video is only ${fmtTime(duration)} long. Please choose an earlier start time.`);
+    const base = { id, title: first.title, auto: first.auto, duration, span, parts: {}, added: known && known.added, rounds: 1, bestAvg: null };
+    const parts = partsOf(base);
+    let k = 0;
+    if (at != null) { const j = parts.findIndex((p) => at >= p.from && at < p.to); k = j < 0 ? 0 : j; }
+    const p = parts[k] || { from: span.from, to: span.to ?? duration };
+    let words = p.to <= span.from + LONG_SEC ? first.words : null;
+    if (!words) { vMsg('Finding the sentences of this part…'); const d = await fetchRange(id, Math.max(0, p.from - EDGE), p.to + EDGE); if (d.error) return captionError(d); words = d.words; }
+    $('vLink').value = ''; $('vFrom').value = ''; $('vTo').value = '';
+    startVideo({ ...base, part: k, sents: sentsOfPart(words, p) });
   });
   $('vUsePaste').addEventListener('click', () => {
     const id = ytId($('vLink').value);
     if (!id) return vMsg('Please paste the video link in the box above too, so the page can play the video.');
-    const pieces = parseTranscript($('vPaste').value);
+    let pieces = parseTranscript($('vPaste').value);
     if (pieces.length < 2) return vMsg('I could not find times in this transcript. Copy it from YouTube\'s “Show transcript” panel, with the times (like 0:12).');
+    const fromIn = parseTime($('vFrom').value), toIn = parseTime($('vTo').value);
+    if (Number.isNaN(fromIn) || Number.isNaN(toIn)) return vMsg('Please write the times like <b>1:20:00</b> or <b>45:30</b>.');
+    if (fromIn != null || toIn != null) pieces = inPart(pieces.map((x) => ({ ...x, d: x.d || 2 })), { from: fromIn || 0, to: toIn ?? Infinity });
+    if (!pieces.length) return vMsg('There are no lines of the transcript between these times.');
     const known = videoById(id);
     startVideo({ id, title: known ? known.title : '', auto: false, sents: buildSentences(pieces), added: known && known.added, rounds: known ? known.rounds : 1, bestAvg: known ? known.bestAvg : null });
   });
-  async function startVideo({ id, title, auto, sents, i = 0, results = [], added, rounds = 1, bestAvg = null }) {
-    if (!sents.length) return vMsg('I could not find any sentences in this video.');
+  async function startVideo({ id, title, auto, sents, i = 0, results = [], added, rounds = 1, bestAvg = null, duration = 0, span = null, part = 0, parts = {} }) {
+    if (!sents.length) return vMsg(span ? 'There are no sentences in this part of the video. Try other times or another part.' : 'I could not find any sentences in this video.');
     Object.assign(vid, { id, title: title || 'YouTube video', auto, sents, i: Math.max(0, Math.min(i, sents.length - 1)), results: results.slice(), stop: false,
-      added: added || todayKey(), rounds, bestAvg });
+      added: added || todayKey(), rounds, bestAvg, duration, span, part, parts: { ...(parts || {}) } });
     vMsg('');
     $('vSetup').classList.add('hidden'); $('vLib').classList.add('hidden'); $('vRun').classList.remove('hidden');
     $('vTitle').textContent = vid.title;
-    $('vAuto').textContent = `${sents.length} sentences${auto ? ' · automatic captions, some words may be wrong' : ''}`;
+    renderPartBar();
     saveVideo();
     showSentence();
     try { await makePlayer(id); } catch (err) { $('vStatus').textContent = 'The YouTube player could not load. Check your internet connection.'; return; }
@@ -1070,6 +1144,53 @@
     }
   }
 
+  // ---- parts: summary, part bar, moving between parts ----
+  // { [part]: { n, done, avg } } with the current part updated
+  function partSummary() {
+    const out = { ...(vid.parts || {}) };
+    if (partsOf(vid).length > 1) {
+      const done = vid.results.filter(Boolean).length, avg = avgOf(vid.results), old = out[vid.part] || {};
+      out[vid.part] = { n: vid.sents.length, done: Math.max(done, old.n === vid.sents.length ? old.done || 0 : 0), avg: avg ?? old.avg ?? null };
+    }
+    return out;
+  }
+  function renderPartBar() {
+    const parts = partsOf(vid);
+    const range = parts[vid.part] || (vid.span && vid.duration ? { from: vid.span.from || 0, to: Math.min(vid.span.to ?? vid.duration, vid.duration) } : null);
+    const whole = !vid.span || (!vid.span.from && vid.span.to == null && parts.length <= 1);
+    $('vAuto').textContent = `${vid.sents.length} sentences`
+      + (parts.length > 1 ? ` · part ${vid.part + 1} of ${parts.length} (${fmtTime(range.from)}–${fmtTime(range.to)})` : !whole && range ? ` · ${fmtTime(range.from)}–${fmtTime(range.to)}` : '')
+      + (vid.auto ? ' · automatic captions, some words may be wrong' : '');
+    $('vPartBar').classList.toggle('hidden', parts.length <= 1);
+    if (parts.length <= 1) return;
+    const sum = partSummary();
+    $('vPartSel').innerHTML = parts.map((p, k) => {
+      const s2 = sum[k], fin = s2 && s2.n && s2.done >= s2.n;
+      return `<option value="${k}"${k === vid.part ? ' selected' : ''}>Part ${k + 1} · ${fmtTime(p.from)}–${fmtTime(p.to)}${fin ? ' ✓' : s2 && s2.done ? ` · ${s2.done}/${s2.n}` : ''}${s2 && s2.avg != null ? ` · ${s2.avg}%` : ''}</option>`;
+    }).join('');
+    $('vPartPrev').disabled = vid.part <= 0;
+    $('vPartNext').disabled = vid.part >= parts.length - 1;
+  }
+  async function openPart(k) {
+    const parts = partsOf(vid);
+    if (k < 0 || k >= parts.length || k === vid.part) { renderPartBar(); return; }
+    cancelTry();
+    vid.parts = partSummary(); // keep this part's result
+    $('vStatus').textContent = `Loading part ${k + 1}…`;
+    const d = await fetchRange(vid.id, Math.max(0, parts[k].from - EDGE), parts[k].to + EDGE);
+    if (d.error) { $('vStatus').textContent = d.message || 'Could not load this part. Try again.'; renderPartBar(); return; }
+    const sents = sentsOfPart(d.words, parts[k]);
+    if (!sents.length) { $('vStatus').textContent = 'This part has no sentences (no speech). Try the next part.'; renderPartBar(); return; }
+    Object.assign(vid, { part: k, sents, i: 0, results: [] });
+    saveVideo(); renderPartBar(); showSentence();
+    $('vStatus').textContent = `Part ${k + 1} of ${parts.length}: ${fmtTime(parts[k].from)}–${fmtTime(parts[k].to)}.`;
+    playOnly(0);
+  }
+  window.__peweShadowTest.time = { parseTime, fmtTime, linkStart, partsOf }; // for developer checks
+  $('vPartPrev').addEventListener('click', () => openPart(vid.part - 1));
+  $('vPartNext').addEventListener('click', () => openPart(vid.part + 1));
+  $('vPartSel').addEventListener('change', () => openPart(+$('vPartSel').value));
+
   // ---- My videos: every video is kept (with its sentences, place and scores) in the account ----
   const MAX_VIDEOS = 15;
   const r2 = (t) => Math.round(t * 100) / 100;
@@ -1080,6 +1201,7 @@
     const entry = {
       id: vid.id, title: vid.title, auto: !!vid.auto, i: vid.i, at: Date.now(), added: vid.added || todayKey(),
       rounds: vid.rounds || 1, bestAvg: vid.bestAvg ?? null,
+      duration: vid.duration || 0, span: vid.span || null, part: vid.part || 0, parts: partSummary(),
       sents: vid.sents.map((x) => ({ text: x.text, start: r2(x.start), end: r2(x.end) })),
       results: vid.sents.map((x, k) => (vid.results[k] ? { pct: vid.results[k].pct ?? null } : null))
     };
@@ -1108,7 +1230,7 @@
         <img class="vl-thumb" src="https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg" alt="" loading="lazy">
         <div class="vl-main">
           <div class="vl-title">${esc(v.title || 'YouTube video')}</div>
-          <div class="vl-meta muted">${finished ? '✓ Finished' : `Sentence ${Math.min(v.i + 1, n)} of ${n}`} · ${done} practised${avg !== null ? ` · average <b class="${avg >= 80 ? 'acc-good' : 'acc-bad'}">${avg}%</b>` : ''}${v.bestAvg != null ? ` · best round ${v.bestAvg}%` : ''}${(v.rounds || 1) > 1 ? ` · round ${v.rounds}` : ''}${when ? ` · ${when}` : ''}</div>
+          <div class="vl-meta muted">${partsOf(v).length > 1 ? `Part ${(v.part || 0) + 1} of ${partsOf(v).length} · ${Object.values(v.parts || {}).filter((x) => x.n && x.done >= x.n).length} parts finished · ` : v.span && (v.span.from || v.span.to != null) ? `${fmtTime(v.span.from || 0)}–${fmtTime(v.span.to ?? v.duration)} · ` : ''}${finished ? '✓ Finished' : `Sentence ${Math.min(v.i + 1, n)} of ${n}`} · ${done} practised${avg !== null ? ` · average <b class="${avg >= 80 ? 'acc-good' : 'acc-bad'}">${avg}%</b>` : ''}${v.bestAvg != null ? ` · best round ${v.bestAvg}%` : ''}${(v.rounds || 1) > 1 ? ` · round ${v.rounds}` : ''}${when ? ` · ${when}` : ''}</div>
           <div class="progress vl-bar"><div class="bar" style="width:${pct}%"></div></div>
           <div class="row vl-acts">
             <button type="button" class="btn primary small" data-vact="go">${finished ? '▶ Open' : done || v.i ? '▶ Continue' : '▶ Start'}</button>
@@ -1261,7 +1383,17 @@
         vid.i++; saveVideo(); showSentence();
       }
     } finally {
-      if (isRun(run)) resetGo(); // an older run leaves the buttons to the newer one
+      if (isRun(run)) {
+        resetGo(); // an older run leaves the buttons to the newer one
+        // the last sentence of a part is done: show the way to the next part
+        const parts = partsOf(vid);
+        if (vid.i >= vid.sents.length - 1 && vid.results[vid.i] && parts.length > 1) {
+          renderPartBar();
+          $('vStatus').innerHTML = vid.part < parts.length - 1
+            ? `🎉 Part ${vid.part + 1} done (${avgOf(vid.results) ?? '–'}% average). Click <b>Next part ▶</b> above the video to go on.`
+            : `🎉 That was the last part of the video (${avgOf(vid.results) ?? '–'}% average).`;
+        }
+      }
       flushCloud();
     }
   });

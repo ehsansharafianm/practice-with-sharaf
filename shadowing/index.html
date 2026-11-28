@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="../style.css?v=20261121a">
+  <link rel="stylesheet" href="../style.css?v=20261128a">
   <script src="../site.js?v=20261121a"></script>
 </head>
 <body>
@@ -142,9 +142,17 @@
         <h2>Shadow a YouTube video</h2>
         <p class="hint">Paste a link to a YouTube video in <span class="L-name">English</span>. The page finds its sentences, plays them one by one in the speaker's real voice,
           and you repeat each one. Videos need <span class="L-name">English</span> captions (most have at least automatic ones).</p>
-        <form id="vForm" class="row" style="margin-top:0" autocomplete="off">
-          <input id="vLink" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" aria-label="YouTube link" style="flex:1; min-width:220px; margin-top:0">
-          <button id="vLoad" class="btn primary" type="submit">Load video</button>
+        <form id="vForm" autocomplete="off">
+          <div class="row" style="margin-top:0">
+            <input id="vLink" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" aria-label="YouTube link" style="flex:1; min-width:220px; margin-top:0">
+            <button id="vLoad" class="btn primary" type="submit">Load video</button>
+          </div>
+          <div class="row v-times">
+            <label class="v-time">From <input id="vFrom" type="text" inputmode="numeric" placeholder="0:00" aria-describedby="vTimeHint" spellcheck="false"></label>
+            <label class="v-time">To <input id="vTo" type="text" inputmode="numeric" placeholder="end" aria-describedby="vTimeHint" spellcheck="false"></label>
+            <span id="vTimeHint" class="muted v-time-hint">Optional: practise only part of the video. Hours and minutes, like <b>1:20:00</b> or <b>45:30</b>.
+              Long videos are cut into 10-minute parts.</span>
+          </div>
         </form>
         <p id="vMsg" class="hint" aria-live="polite"></p>
         <details id="vPasteBox" class="paste-box">
@@ -171,6 +179,11 @@
             <button id="vRestart" class="btn ghost small" type="button" title="Clear the scores and practise this video again from the start">🔄 Start over</button>
             <button id="vChange" class="btn ghost small" type="button">My videos</button>
           </span>
+        </div>
+        <div id="vPartBar" class="v-partbar hidden">
+          <button id="vPartPrev" class="btn ghost small" type="button">◀ Previous part</button>
+          <label class="v-partpick"><span class="sr-only">Part</span><select id="vPartSel" aria-label="Choose a part of the video"></select></label>
+          <button id="vPartNext" class="btn nav-btn small" type="button">Next part ▶</button>
         </div>
         <div class="video-wrap"><div id="vPlayer"></div></div>
         <div class="run-head" style="margin-top:12px">
@@ -267,7 +280,7 @@
 
   <footer class="foot"><a class="home-link" href="../">Practice with Sharaf</a> · Shadowing Practice</footer>
   <script src="../spanish.js?v=20261120a"></script>
-  <script src="app.js?v=20261120y"></script>
+  <script src="app.js?v=20261128d"></script>
   <script type="module" src="../account.js?v=20261121a"></script>
 </body>
 </html>

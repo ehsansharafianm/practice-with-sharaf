@@ -2,8 +2,10 @@
  *
  * The website cannot read YouTube captions itself (the browser blocks it), so it asks this helper:
  *   GET /captions?v=<YouTube link or video id>&lang=en|es   (default en)
+ *   optional &from=<seconds>&to=<seconds>: only the captions in this part of the video (for long videos)
  * Answer (JSON):
- *   { id, title, lang, auto, words: [{ t, d, w }] }   t = start (seconds), d = length (seconds), w = text
+ *   { id, title, lang, auto, duration, total, from, to, words: [{ t, d, w }] }
+ *     t = start (seconds), d = length (seconds), w = text; duration = video length (seconds); total = all caption pieces
  *   or { error: "no-captions" | "not-found" | "blocked" | "bad-link" | "failed", message }
  *
  * Captions in the asked language only (English or Spanish). Captions written by people are preferred over automatic ones.
@@ -42,17 +44,25 @@ export default {
     const lang = LANGS[url.searchParams.get('lang')] ? url.searchParams.get('lang') : 'en';
     if (!id) return json({ error: 'bad-link', message: 'This does not look like a YouTube link.' }, 400);
 
-    // Same video again within a day: answer from Cloudflare's cache.
+    // A part of the video only (seconds); no from/to = the whole video
+    const num = (k) => { const x = parseFloat(url.searchParams.get(k)); return Number.isFinite(x) && x >= 0 ? x : null; };
+    const from = num('from'), to = num('to');
+    const part = (full) => {
+      const words = full.words.filter((w) => (from === null || w.t + (w.d || 0) > from) && (to === null || w.t < to));
+      return { ...full, total: full.words.length, from, to, words };
+    };
+
+    // Same video again within a day (any part of it): the full captions come from Cloudflare's cache.
     const cache = caches.default;
-    const cacheKey = new Request(`https://captions.cache/${lang}/${id}`);
+    const cacheKey = new Request(`https://captions.cache/v2/${lang}/${id}`);
     const hit = await cache.match(cacheKey);
-    if (hit) return json(await hit.json(), 200, { 'X-Cache': 'hit' });
+    if (hit) return json(part(await hit.json()), 200, { 'X-Cache': 'hit' });
 
     try {
       const result = await getCaptions(id, lang);
       if (result.error) return json(result, result.error === 'not-found' ? 404 : 422);
       ctx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(result), { headers: { 'Cache-Control': 'max-age=86400' } })));
-      return json(result);
+      return json(part(result));
     } catch (e) {
       return json({ error: 'failed', message: 'Could not get the captions right now. Please paste the transcript instead.', detail: String(e && e.message || e) }, 502);
     }
@@ -121,6 +131,7 @@ async function getCaptions(id, lang = 'en') {
   return {
     id,
     title: ((p.videoDetails || {}).title) || '',
+    duration: +((p.videoDetails || {}).lengthSeconds || 0) || (words.length ? Math.ceil(words[words.length - 1].t + words[words.length - 1].d) : 0),
     lang: track.languageCode,
     auto: track.kind === 'asr',
     words
