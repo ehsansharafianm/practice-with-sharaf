@@ -1068,14 +1068,60 @@
   const EDGE = 30;
   const sentsOfPart = (words, p) => buildSentences(inPart(words, { from: p.from - EDGE, to: p.to + EDGE }))
     .filter((x) => x.start + 0.2 >= p.from - 0.05 && x.start + 0.2 < p.to);
+  // A clear, coloured error box: what happened, why, and what to do (with buttons).
+  function showError({ title, why, steps = [], buttons = '' }) {
+    vMsg('');
+    $('vErr').innerHTML = `<div class="v-error-head"><span aria-hidden="true">⚠️</span> ${title}</div>
+      ${why ? `<p class="v-error-why">${why}</p>` : ''}
+      ${steps.length ? `<p class="v-error-do">What to do:</p><ol class="v-error-steps">${steps.map((x) => `<li>${x}</li>`).join('')}</ol>` : ''}
+      ${buttons ? `<div class="row v-error-acts">${buttons}</div>` : ''}`;
+    $('vErr').classList.remove('hidden');
+    $('vErr').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  function clearError() { $('vErr').classList.add('hidden'); $('vErr').innerHTML = ''; }
   function captionError(data) {
+    const id = ytId($('vLink').value);
+    const ytLink = id ? `<a class="btn ghost" href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">▶ Open on YouTube</a>` : '';
     if (data.error === 'no-captions') {
       $('vPasteBox').open = false;
-      return vMsg(`${esc(data.message || `This video has no ${L.name} captions.`)}<br>Please try another video. Tip: on YouTube, videos with captions show a <b>CC</b> button, and in search you can choose <b>Filters → Subtitles/CC</b>.`);
+      return showError({
+        title: data.none === false ? `This video has captions, but not in ${esc(L.name)}` : `This video has no ${esc(L.name)} captions`,
+        why: data.none === false ? `The page needs ${esc(L.name)} captions to find the sentences.` : 'YouTube has no captions for it, not even automatic ones, so there are no sentences to find. This often happens with Shorts and short clips.',
+        steps: [`Choose another ${esc(L.name)} video.`, 'Tip: on YouTube, videos with captions show a <b>CC</b> button. In YouTube search, choose <b>Filters → Subtitles/CC</b>.'],
+        buttons: `<button type="button" class="btn primary" data-err="other">🔗 Paste another link</button>${ytLink}`
+      });
     }
-    $('vPasteBox').open = true;
-    return vMsg(`${esc(data.message || 'Could not get the captions.')} You can paste the transcript below instead.`);
+    if (data.error === 'not-found' || data.error === 'bad-link') {
+      return showError({
+        title: 'This video was not found',
+        why: 'The link may be wrong, or the video may be private or removed.',
+        steps: ['Check the link: copy it again from the address bar of the YouTube video.'],
+        buttons: `<button type="button" class="btn primary" data-err="other">🔗 Paste another link</button>`
+      });
+    }
+    // blocked / failed: YouTube refused, or the helper could not be reached
+    const blocked = data.error === 'blocked';
+    return showError({
+      title: blocked ? 'YouTube did not let us read this video\'s captions' : 'The captions could not be loaded right now',
+      why: blocked ? 'YouTube sometimes blocks our caption helper and asks it to sign in. It is not your mistake: it often works again later, and you can still practise this video by pasting its transcript.'
+        : 'The caption helper could not be reached (internet connection or a short problem on the server). You can try again, or paste the transcript.',
+      steps: [
+        'Open the video on YouTube (button below).',
+        'Under the video, click <b>…more</b>, then <b>Show transcript</b>.',
+        'Select all the lines <b>with their times</b> and copy them (<b>Cmd + C</b> on a Mac, <b>Ctrl + C</b> on Windows).',
+        'Click <b>📋 Paste the transcript</b> here, paste them (<b>Cmd/Ctrl + V</b>), then click <b>Use this transcript</b>.'
+      ],
+      buttons: `<button type="button" class="btn primary" data-err="paste">📋 Paste the transcript</button>
+        <button type="button" class="btn ghost" data-err="retry">↻ Try again</button>${ytLink}`
+    });
   }
+  $('vErr').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-err]');
+    if (!b) return;
+    if (b.dataset.err === 'paste') { $('vPasteBox').open = true; $('vPaste').focus(); $('vPasteBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    else if (b.dataset.err === 'retry') { clearError(); $('vForm').requestSubmit(); }
+    else if (b.dataset.err === 'other') { clearError(); $('vLink').value = ''; $('vLink').focus(); }
+  });
 
   // ---- "Processing…" box: a spinner, the current step (with the steps as chips), and the seconds so far ----
   function makeBusy(box, steps) {
@@ -1122,7 +1168,7 @@
     if (known && !custom && at == null) { $('vLink').value = ''; return startVideo(known); }
     if (!CAPTIONS_API) { $('vPasteBox').open = true; return vMsg('Finding the captions by link is not switched on yet. Please paste the transcript below.'); }
     if ($('vLoad').disabled) return; // already processing
-    vMsg(''); setLoading(true); loadBusy.start(0, custom ? `Only ${fmtTime(fromIn || 0)}–${toIn != null ? fmtTime(toIn) : 'the end'}. ` : '');
+    vMsg(''); clearError(); setLoading(true); loadBusy.start(0, custom ? `Only ${fmtTime(fromIn || 0)}–${toIn != null ? fmtTime(toIn) : 'the end'}. ` : '');
     try {
     // first 20 minutes of the range: enough for a short video, and it tells the video's length
     const span = { from: fromIn || 0, to: toIn };
@@ -1149,6 +1195,7 @@
     } finally { loadBusy.end(); setLoading(false); }
   });
   $('vUsePaste').addEventListener('click', () => {
+    clearError();
     const id = ytId($('vLink').value);
     if (!id) return vMsg('Please paste the video link in the box above too, so the page can play the video.');
     let pieces = parseTranscript($('vPaste').value);
@@ -1222,7 +1269,10 @@
     let d;
     try { d = await fetchRange(vid.id, Math.max(0, parts[k].from - EDGE), parts[k].to + EDGE); partBusy.step(1, `Part ${k + 1} of ${parts.length}. `); }
     finally { partBusy.end(); $('vPartSel').disabled = false; }
-    if (d.error) { $('vStatus').textContent = d.message || 'Could not load this part. Try again.'; renderPartBar(); return; }
+    if (d.error) {
+      $('vStatus').innerHTML = `<span class="v-error-inline">⚠️ ${d.error === 'blocked' ? 'YouTube did not let us read the captions of this part. Try again in a little while, or paste the transcript (My videos → paste).' : esc(d.message || 'Could not load this part.')} Click <b>Next part ▶</b> or choose the part again to retry.</span>`;
+      renderPartBar(); return;
+    }
     const sents = sentsOfPart(d.words, parts[k]);
     if (!sents.length) { $('vStatus').textContent = 'This part has no sentences (no speech). Try the next part.'; renderPartBar(); return; }
     Object.assign(vid, { part: k, sents, i: 0, results: [] });

@@ -728,3 +728,14 @@ code { background: var(--bg); padding: 1px 6px; border-radius: 6px; font-size: .
 .v-busy-steps span { font-size: .75rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
 .v-busy-steps span.done { border-color: var(--good); color: var(--good); }
 .v-busy-steps span.now { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+/* Clear error box (Shadow a video) */
+.v-error { margin: 14px 0 6px; padding: 16px 18px; border: 2px solid var(--bad); border-radius: 14px; background: var(--bad-bg); color: var(--text); }
+.v-error-head { font-size: 1.2rem; font-weight: 800; color: var(--bad); line-height: 1.35; }
+.v-error-why { margin: 8px 0 0; }
+.v-error-do { margin: 12px 0 4px; font-weight: 700; }
+.v-error-steps { margin: 0; padding-left: 22px; }
+.v-error-steps li { margin: 4px 0; }
+.v-error-acts { margin-top: 12px; }
+.v-error-acts a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+.v-error-inline { color: var(--bad); font-weight: 600; }
