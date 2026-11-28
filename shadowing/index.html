@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="../style.css?v=20261128a">
+  <link rel="stylesheet" href="../style.css?v=20261128b">
   <script src="../site.js?v=20261121a"></script>
 </head>
 <body>
@@ -151,6 +151,11 @@
             <span id="vTimeHint" class="muted v-time-hint">Optional, e.g. <b>1:20:00</b> or <b>45:30</b>. Long videos come in 10-minute parts.</span>
           </div>
         </form>
+        <div id="vBusy" class="v-busy hidden" role="status" aria-live="polite">
+          <span class="spinner" aria-hidden="true"></span>
+          <div class="v-busy-main"><b class="v-busy-text"></b><span class="v-busy-sub muted"></span></div>
+          <span class="v-busy-time muted"></span>
+        </div>
         <p id="vMsg" class="hint" aria-live="polite"></p>
         <details id="vPasteBox" class="paste-box">
           <summary>Or paste the transcript yourself</summary>
@@ -173,6 +178,11 @@
             <button id="vRestart" class="btn ghost small" type="button" title="Clear the scores and practise this video again from the start">🔄 Start over</button>
             <button id="vChange" class="btn ghost small" type="button">My videos</button>
           </span>
+        </div>
+        <div id="vPartBusy" class="v-busy hidden" role="status" aria-live="polite">
+          <span class="spinner" aria-hidden="true"></span>
+          <div class="v-busy-main"><b class="v-busy-text"></b><span class="v-busy-sub muted"></span></div>
+          <span class="v-busy-time muted"></span>
         </div>
         <div id="vPartBar" class="v-partbar hidden">
           <button id="vPartPrev" class="btn ghost small" type="button">◀ Previous part</button>
@@ -273,7 +283,7 @@
 
   <footer class="foot"><a class="home-link" href="../">Practice with Sharaf</a> · Shadowing Practice</footer>
   <script src="../spanish.js?v=20261120a"></script>
-  <script src="app.js?v=20261128e"></script>
+  <script src="app.js?v=20261128f"></script>
   <script type="module" src="../account.js?v=20261121a"></script>
 </body>
 </html>

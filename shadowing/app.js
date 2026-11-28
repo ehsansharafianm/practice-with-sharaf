@@ -1077,6 +1077,35 @@
     return vMsg(`${esc(data.message || 'Could not get the captions.')} You can paste the transcript below instead.`);
   }
 
+  // ---- "Processing…" box: a spinner, the current step (with the steps as chips), and the seconds so far ----
+  function makeBusy(box, steps) {
+    let timer = null, t0 = 0;
+    const text = box.querySelector('.v-busy-text'), sub = box.querySelector('.v-busy-sub'), time = box.querySelector('.v-busy-time');
+    const show = (k, extra) => {
+      text.textContent = steps[k];
+      sub.innerHTML = (extra ? esc(extra) : '') + `<span class="v-busy-steps">${steps.map((x, j) => `<span class="${j < k ? 'done' : j === k ? 'now' : ''}">${j < k ? '✓ ' : ''}${esc(x.replace(/…$/, ''))}</span>`).join('')}</span>`;
+    };
+    return {
+      start(k = 0, extra = '') {
+        t0 = Date.now(); show(k, extra); box.classList.remove('hidden'); time.textContent = '0 s';
+        clearInterval(timer);
+        timer = setInterval(() => {
+          const sec = Math.round((Date.now() - t0) / 1000);
+          time.textContent = `${sec} s`;
+          if (sec === 8) sub.insertAdjacentHTML('afterbegin', '<span class="v-busy-wait">Long videos can take a little longer, please wait… </span>');
+        }, 1000);
+      },
+      step(k, extra = '') { const w = sub.querySelector('.v-busy-wait'); show(k, extra); if (w) sub.prepend(w); },
+      end() { clearInterval(timer); box.classList.add('hidden'); }
+    };
+  }
+  const loadBusy = makeBusy($('vBusy'), ['Getting the video\'s captions…', 'Cutting it into sentences…', 'Loading the video player…']);
+  const partBusy = makeBusy($('vPartBusy'), ['Getting this part\'s captions…', 'Cutting it into sentences…']);
+  function setLoading(on) {
+    $('vLoad').disabled = on; $('vLoad').textContent = on ? '⏳ Processing…' : 'Load video';
+    ['vLink', 'vFrom', 'vTo'].forEach((id) => { $(id).readOnly = on; });
+  }
+
   // ---- loading a video ----
   function vMsg(html) { $('vMsg').innerHTML = html; }
   $('vForm').addEventListener('submit', async (e) => {
@@ -1092,11 +1121,12 @@
     const known = videoById(id);
     if (known && !custom && at == null) { $('vLink').value = ''; return startVideo(known); }
     if (!CAPTIONS_API) { $('vPasteBox').open = true; return vMsg('Finding the captions by link is not switched on yet. Please paste the transcript below.'); }
-    $('vLoad').disabled = true; vMsg('Finding the sentences…');
+    if ($('vLoad').disabled) return; // already processing
+    vMsg(''); setLoading(true); loadBusy.start(0, custom ? `Only ${fmtTime(fromIn || 0)}–${toIn != null ? fmtTime(toIn) : 'the end'}. ` : '');
+    try {
     // first 20 minutes of the range: enough for a short video, and it tells the video's length
     const span = { from: fromIn || 0, to: toIn };
     const first = await fetchRange(id, Math.max(0, span.from - EDGE), (toIn != null ? Math.min(toIn, span.from + LONG_SEC) : span.from + LONG_SEC) + EDGE);
-    $('vLoad').disabled = false;
     if (first.error) return captionError(first);
     const duration = first.duration || 0;
     if (span.from >= duration && duration) return vMsg(`This video is only ${fmtTime(duration)} long. Please choose an earlier start time.`);
@@ -1106,9 +1136,17 @@
     if (at != null) { const j = parts.findIndex((p) => at >= p.from && at < p.to); k = j < 0 ? 0 : j; }
     const p = parts[k] || { from: span.from, to: span.to ?? duration };
     let words = p.to <= span.from + LONG_SEC ? first.words : null;
-    if (!words) { vMsg('Finding the sentences of this part…'); const d = await fetchRange(id, Math.max(0, p.from - EDGE), p.to + EDGE); if (d.error) return captionError(d); words = d.words; }
+    if (!words) {
+      loadBusy.step(0, `This video is ${fmtTime(duration)} long: getting part ${k + 1} of ${parts.length}. `);
+      const d = await fetchRange(id, Math.max(0, p.from - EDGE), p.to + EDGE); if (d.error) return captionError(d); words = d.words;
+    }
+    loadBusy.step(1, parts.length > 1 ? `${fmtTime(duration)} long: practise it in ${parts.length} parts of 10 minutes. ` : '');
+    await new Promise((res) => setTimeout(res, 30)); // let the step show
+    const sents = sentsOfPart(words, p);
+    loadBusy.step(2, `${sents.length} sentences found. `);
     $('vLink').value = ''; $('vFrom').value = ''; $('vTo').value = '';
-    startVideo({ ...base, part: k, sents: sentsOfPart(words, p) });
+    await startVideo({ ...base, part: k, sents });
+    } finally { loadBusy.end(); setLoading(false); }
   });
   $('vUsePaste').addEventListener('click', () => {
     const id = ytId($('vLink').value);
@@ -1132,7 +1170,10 @@
     renderPartBar();
     saveVideo();
     showSentence();
-    try { await makePlayer(id); } catch (err) { $('vStatus').textContent = 'The YouTube player could not load. Check your internet connection.'; return; }
+    const pb = makeBusy($('vPartBusy'), ['Loading the video player…']);
+    pb.start(0, `${vid.sents.length} sentences are ready. `);
+    try { await makePlayer(id); } catch (err) { pb.end(); $('vStatus').textContent = 'The YouTube player could not load. Check your internet connection.'; return; }
+    pb.end();
     // a pasted transcript has no title: take the real one from the player
     if (vid.title === 'YouTube video') {
       const takeTitle = () => {
@@ -1175,8 +1216,12 @@
     if (k < 0 || k >= parts.length || k === vid.part) { renderPartBar(); return; }
     cancelTry();
     vid.parts = partSummary(); // keep this part's result
-    $('vStatus').textContent = `Loading part ${k + 1}…`;
-    const d = await fetchRange(vid.id, Math.max(0, parts[k].from - EDGE), parts[k].to + EDGE);
+    $('vStatus').textContent = '';
+    ['vPartPrev', 'vPartNext', 'vPartSel'].forEach((id) => { $(id).disabled = true; });
+    partBusy.start(0, `Part ${k + 1} of ${parts.length}: ${fmtTime(parts[k].from)}–${fmtTime(parts[k].to)}. `);
+    let d;
+    try { d = await fetchRange(vid.id, Math.max(0, parts[k].from - EDGE), parts[k].to + EDGE); partBusy.step(1, `Part ${k + 1} of ${parts.length}. `); }
+    finally { partBusy.end(); $('vPartSel').disabled = false; }
     if (d.error) { $('vStatus').textContent = d.message || 'Could not load this part. Try again.'; renderPartBar(); return; }
     const sents = sentsOfPart(d.words, parts[k]);
     if (!sents.length) { $('vStatus').textContent = 'This part has no sentences (no speech). Try the next part.'; renderPartBar(); return; }

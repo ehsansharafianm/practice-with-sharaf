@@ -713,3 +713,18 @@ code { background: var(--bg); padding: 1px 6px; border-radius: 6px; font-size: .
 .v-partbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; margin: 10px 0 0; }
 .v-partpick select { padding: 7px 10px; font: inherit; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--text); max-width: 100%; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* "Processing…" box (Shadow a video) */
+.v-busy { display: flex; align-items: center; gap: 14px; margin: 12px 0 4px; padding: 14px 16px; border-radius: 14px;
+  border: 1px solid var(--accent); background: var(--bg); box-shadow: var(--shadow); }
+.v-busy-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.v-busy-text { font-size: 1rem; }
+.v-busy-sub { font-size: .85rem; }
+.v-busy-time { font-variant-numeric: tabular-nums; font-size: .9rem; white-space: nowrap; }
+.spinner { width: 28px; height: 28px; flex: none; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.5s; } }
+.v-busy-steps { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.v-busy-steps span { font-size: .75rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.v-busy-steps span.done { border-color: var(--good); color: var(--good); }
+.v-busy-steps span.now { border-color: var(--accent); color: var(--accent); font-weight: 600; }
