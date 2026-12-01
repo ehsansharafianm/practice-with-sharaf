@@ -1082,13 +1082,21 @@
   function captionError(data) {
     const id = ytId($('vLink').value);
     const ytLink = id ? `<a class="btn ghost" href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">▶ Open on YouTube</a>` : '';
+    // no captions to read: make them from the sound (Chrome / Edge on a computer)
+    const soundBtn = id && canCaptureSound() ? '<button type="button" class="btn mic-btn" data-err="sound">🎧 Make captions from the sound</button>' : '';
     if (data.error === 'no-captions') {
       $('vPasteBox').open = false;
+      const other = data.none === false;
       return showError({
-        title: data.none === false ? `This video has captions, but not in ${esc(L.name)}` : `This video has no ${esc(L.name)} captions`,
-        why: data.none === false ? `The page needs ${esc(L.name)} captions to find the sentences.` : 'YouTube has no captions for it, not even automatic ones, so there are no sentences to find. This often happens with Shorts and short clips.',
-        steps: [`Choose another ${esc(L.name)} video.`, 'Tip: on YouTube, videos with captions show a <b>CC</b> button. In YouTube search, choose <b>Filters → Subtitles/CC</b>.'],
-        buttons: `<button type="button" class="btn primary" data-err="other">🔗 Paste another link</button>${ytLink}`
+        title: other ? `This video has captions, but not in ${esc(L.name)}` : `This video has no ${esc(L.name)} captions`,
+        why: other ? `The page needs ${esc(L.name)} captions to find the sentences.`
+          : 'The channel did not add captions, and YouTube did not make automatic ones (news channels often switch them off). So there is no text to read, and YouTube has no "Show transcript" for it either.',
+        steps: [
+          ...(soundBtn ? ['<b>Make the captions from the sound:</b> click <b>🎧 Make captions from the sound</b>. The video plays once and your browser writes down what is said.'] : []),
+          'Or choose another video: the same story from a channel with captions. On YouTube, videos with captions show a <b>CC</b> button; in YouTube search, choose <b>Filters → Subtitles/CC</b>.',
+          'Or practise the text: copy a news article about it and paste it in <b>Shadow a text</b>.'
+        ],
+        buttons: `${soundBtn}<button type="button" class="btn ${soundBtn ? 'ghost' : 'primary'}" data-err="other">🔗 Paste another link</button>${ytLink}`
       });
     }
     if (data.error === 'not-found' || data.error === 'bad-link') {
@@ -1112,7 +1120,7 @@
         'Click <b>📋 Paste the transcript</b> here, paste them (<b>Cmd/Ctrl + V</b>), then click <b>Use this transcript</b>.'
       ],
       buttons: `<button type="button" class="btn primary" data-err="paste">📋 Paste the transcript</button>
-        <button type="button" class="btn ghost" data-err="retry">↻ Try again</button>${ytLink}`
+        <button type="button" class="btn ghost" data-err="retry">↻ Try again</button>${soundBtn}${ytLink}`
     });
   }
   $('vErr').addEventListener('click', (e) => {
@@ -1121,6 +1129,7 @@
     if (b.dataset.err === 'paste') { $('vPasteBox').open = true; $('vPaste').focus(); $('vPasteBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (b.dataset.err === 'retry') { clearError(); $('vForm').requestSubmit(); }
     else if (b.dataset.err === 'other') { clearError(); $('vLink').value = ''; $('vLink').focus(); }
+    else if (b.dataset.err === 'sound') { const id = ytId($('vLink').value); if (id) { clearError(); openCapture(id); } }
   });
 
   // ---- "Processing…" box: a spinner, the current step (with the steps as chips), and the seconds so far ----
@@ -1151,6 +1160,199 @@
     $('vLoad').disabled = on; $('vLoad').textContent = on ? '⏳ Processing…' : 'Load video';
     ['vLink', 'vFrom', 'vTo'].forEach((id) => { $(id).readOnly = on; });
   }
+  // =====================================================
+  // MAKE CAPTIONS FROM THE SOUND: for videos without usable captions. The learner shares this tab's sound,
+  // the video plays once (up to 10 minutes), the sound is recorded, and Whisper (whisper-worker.js, in the
+  // browser) writes down what is said, with times. The result is practised like any video.
+  // =====================================================
+  const CAP_MAX = 600;
+  const cap = { id: '', title: '', duration: 0, player: null, from: 0, to: 0, stream: null, rec: null, chunks: [], marks: [], r0: 0, tick: null, stopping: false };
+  function canCaptureSound() {
+    return !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && window.MediaRecorder && window.Worker) && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  }
+  const capBusy = makeBusy($('vCapBusy'), ['Listening to the video…', 'Preparing the speech model…', 'Writing the captions…', 'Cutting them into sentences…']);
+  function capError(title, why, retry = true) {
+    $('vCapErr').innerHTML = `<div class="v-error-head"><span aria-hidden="true">⚠️</span> ${title}</div>${why ? `<p class="v-error-why">${why}</p>` : ''}`
+      + (retry ? '<div class="row v-error-acts"><button type="button" class="btn primary" id="vCapRetry">↻ Try again</button></div>' : '');
+    $('vCapErr').classList.remove('hidden');
+    const b = $('vCapRetry'); if (b) b.onclick = () => { $('vCapErr').classList.add('hidden'); $('vCapIntro').classList.remove('hidden'); };
+  }
+  function capRangeText() {
+    const a = parseTime($('vCapFrom').value) ?? 0, b0 = parseTime($('vCapTo').value);
+    const b = b0 ?? Math.min(cap.duration || a + CAP_MAX, a + CAP_MAX);
+    if (Number.isNaN(a) || Number.isNaN(b)) return { error: 'Please write the times like <b>1:20:00</b> or <b>45:30</b>.' };
+    if (b <= a) return { error: 'The end time must be after the start time.' };
+    if (cap.duration && a >= cap.duration) return { error: `This video is only ${fmtTime(cap.duration)} long.` };
+    if (b - a > CAP_MAX + 1) return { error: 'Please choose at most 10 minutes each time. You can make the next part afterwards.' };
+    return { from: a, to: Math.min(b, cap.duration || b) };
+  }
+  function showCapLen() {
+    const r = capRangeText();
+    $('vCapLen').innerHTML = r.error ? `<span class="v-error-inline">${r.error}</span>`
+      : `Listening to ${fmtTime(r.from)}–${fmtTime(r.to)} (${fmtTime(r.to - r.from)}).${cap.duration > CAP_MAX ? ` The video is ${fmtTime(cap.duration)} long: up to 10 minutes each time.` : ''}`;
+    $('vCapStart').disabled = !!r.error;
+  }
+  ['vCapFrom', 'vCapTo'].forEach((id) => $(id).addEventListener('input', showCapLen));
+
+  async function openCapture(id, { from = null, to = null } = {}) {
+    Object.assign(cap, { id, title: '', duration: 0, stopping: false });
+    $('vSetup').classList.add('hidden'); $('vLib').classList.add('hidden'); $('vRun').classList.add('hidden');
+    $('vCap').classList.remove('hidden'); $('vCapIntro').classList.remove('hidden'); $('vCapRun').classList.add('hidden'); $('vCapErr').classList.add('hidden');
+    $('vCapTitle').textContent = 'Loading the video…';
+    $('vCapFrom').value = from != null ? fmtTime(from) : ($('vFrom').value || '');
+    $('vCapTo').value = to != null ? fmtTime(to) : ($('vTo').value || '');
+    $('vCapStart').disabled = true;
+    try {
+      await loadYT();
+      if (cap.player && cap.player.cueVideoById) cap.player.cueVideoById(id);
+      else await new Promise((resolve) => { cap.player = new YT.Player('vCapPlayer', { videoId: id, playerVars: { playsinline: 1, rel: 0, modestbranding: 1 }, events: { onReady: resolve } }); });
+      // the length and title come once the video is cued
+      for (let k = 0; k < 40 && !(cap.player.getDuration && cap.player.getDuration() > 0); k++) await new Promise((res) => setTimeout(res, 150));
+      cap.duration = Math.floor(cap.player.getDuration ? cap.player.getDuration() : 0);
+      try { cap.title = (cap.player.getVideoData && cap.player.getVideoData().title) || ''; } catch (e) { /* ignore */ }
+    } catch (err) { capError('The YouTube player could not load', 'Check your internet connection and try again.', false); return; }
+    $('vCapTitle').textContent = `${cap.title || 'YouTube video'}${cap.duration ? ` · ${fmtTime(cap.duration)}` : ''}`;
+    showCapLen();
+  }
+  $('vCapCancel').addEventListener('click', () => {
+    stopRecording(true);
+    if (cap.player && cap.player.pauseVideo) cap.player.pauseVideo();
+    $('vCap').classList.add('hidden'); $('vSetup').classList.remove('hidden'); offerResume();
+  });
+
+  $('vCapStart').addEventListener('click', async () => {
+    const r = capRangeText();
+    if (r.error) { showCapLen(); return; }
+    $('vCapErr').classList.add('hidden');
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: true, audio: { suppressLocalAudioPlayback: false },
+        preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude', systemAudio: 'exclude'
+      });
+    } catch (e) {
+      capError('Sharing was cancelled', 'To listen to the video, the page needs this tab\'s sound. Click <b>🎧 Start listening</b> again, choose <b>this tab</b> and turn on <b>“Also share tab audio”</b>.');
+      return;
+    }
+    const audio = stream.getAudioTracks();
+    stream.getVideoTracks().forEach((t) => t.stop()); // only the sound is needed
+    if (!audio.length) {
+      stream.getTracks().forEach((t) => t.stop());
+      capError('The tab\'s sound was not shared', 'Click <b>🎧 Start listening</b> again, choose <b>this tab</b>, and turn on <b>“Also share tab audio”</b> before clicking <b>Share</b>.');
+      return;
+    }
+    Object.assign(cap, { from: r.from, to: r.to, stream, chunks: [], marks: [], stopping: false });
+    cap.rec = new MediaRecorder(new MediaStream(audio));
+    cap.rec.ondataavailable = (e) => { if (e.data && e.data.size) cap.chunks.push(e.data); };
+    cap.rec.start(1000);
+    cap.r0 = performance.now();
+    audio[0].addEventListener('ended', () => finishListening()); // "Stop sharing" in the browser bar
+    $('vCapIntro').classList.add('hidden'); $('vCapRun').classList.remove('hidden');
+    capBusy.start(0, `${fmtTime(cap.from)}–${fmtTime(cap.to)}. Keep this tab open. `);
+    cap.player.seekTo(cap.from, true); cap.player.playVideo();
+    // where the video was at each moment it started playing, so the times stay right after a pause or buffering
+    let wasPlaying = false;
+    clearInterval(cap.tick);
+    cap.tick = setInterval(() => {
+      const st = cap.player.getPlayerState(), t = cap.player.getCurrentTime();
+      if (st === 1 && !wasPlaying) cap.marks.push({ a: (performance.now() - cap.r0) / 1000, v: t });
+      wasPlaying = st === 1;
+      const done = Math.max(0, Math.min(1, (t - cap.from) / (cap.to - cap.from)));
+      $('vCapBar').style.width = Math.round(done * 100) + '%';
+      $('vCapProgress').textContent = st === 2 ? `Paused at ${fmtTime(t)}: press play on the video to go on.` : `Listening: ${fmtTime(t)} of ${fmtTime(cap.to)}`;
+      if (t >= cap.to || st === 0) finishListening();
+    }, 200);
+  });
+  $('vCapStop').addEventListener('click', () => finishListening());
+
+  function stopRecording(discard) {
+    clearInterval(cap.tick); cap.tick = null;
+    if (cap.rec && cap.rec.state !== 'inactive') { if (discard) cap.rec.ondataavailable = null; try { cap.rec.stop(); } catch (e) { /* ignore */ } }
+    if (cap.stream) cap.stream.getTracks().forEach((t) => t.stop());
+    cap.stream = null;
+    if (discard) { cap.rec = null; capBusy.end(); }
+  }
+  async function finishListening() {
+    if (cap.stopping || !cap.rec) return;
+    cap.stopping = true;
+    const endAt = cap.player.getCurrentTime ? Math.min(cap.player.getCurrentTime(), cap.to) : cap.to;
+    if (cap.player.pauseVideo) cap.player.pauseVideo();
+    const rec = cap.rec;
+    const blob = await new Promise((resolve) => { rec.onstop = () => resolve(new Blob(cap.chunks, { type: rec.mimeType || 'audio/webm' })); stopRecording(false); });
+    cap.rec = null;
+    $('vCapRun').classList.add('hidden');
+    if (!cap.marks.length || blob.size < 2000) { capBusy.end(); capError('Nothing was heard', 'The video did not play while listening. Click <b>↻ Try again</b> and let the video play.'); return; }
+    try {
+      const chunks = await transcribe(blob);
+      capBusy.step(3, '');
+      // audio time -> video time, from the moments the video started playing
+      const toVideo = (a) => { let m = cap.marks[0]; for (const x of cap.marks) if (x.a <= a + 0.05) m = x; return m.v + (a - m.a); };
+      const pieces = chunks.filter((c) => c.text && c.text.trim() && c.timestamp && c.timestamp[0] != null)
+        .map((c) => { const a = c.timestamp[0], b = c.timestamp[1] != null ? c.timestamp[1] : a + 3; return { t: toVideo(a), d: Math.max(0.3, b - a), w: c.text.trim() }; })
+        .filter((x) => x.t >= cap.from - 2 && x.t < Math.max(endAt, cap.from) + 2);
+      const sents = buildSentences(phrasesToSentences(pieces));
+      capBusy.end();
+      if (!sents.length) { capError('No speech was found', 'The part you chose may be music or silence. Try another part of the video.'); return; }
+      $('vCap').classList.add('hidden');
+      const known = videoById(cap.id);
+      await startVideo({ id: cap.id, title: cap.title, auto: true, fromSound: true, sents, duration: cap.duration,
+        span: { from: cap.from, to: Math.max(endAt, cap.from + 1) }, added: known && known.added });
+      const more = endAt + 1 < cap.duration;
+      $('vStatus').innerHTML = `Captions made from the sound for ${fmtTime(cap.from)}–${fmtTime(endAt)}: ${sents.length} sentences. Some words may be wrong.`
+        + (more ? ` <button type="button" class="btn mic-btn small" data-capnext="${esc(cap.id)}" data-from="${Math.floor(endAt)}">🎧 Next 10 minutes from the sound (from ${fmtTime(endAt)})</button>` : '');
+    } catch (err) {
+      capBusy.end();
+      capError('The captions could not be written', `${esc(String(err && err.message || err))}. Check your internet connection (the speech model is downloaded the first time) and try again.`);
+    }
+  }
+  // Whisper ends its natural phrases with a comma: each phrase becomes a sentence of its own (easier to shadow).
+  function phrasesToSentences(pieces) {
+    return pieces.map((x, i) => {
+      let w = x.w.replace(/[,;:]\s*$/, '.');
+      if (!/[.!?…]["'”’)]*$/.test(w)) w += '.';
+      const prev = pieces[i - 1];
+      if (i === 0 || /[.!?…,;:]["'”’)]*$/.test(prev.w)) w = w.replace(/^([¿¡"“'(]*)(\p{Ll})/u, (m, a, c) => a + c.toUpperCase());
+      return { ...x, w };
+    });
+  }
+  // Whisper in a Web Worker: recording -> [{ timestamp: [start, end], text }] (seconds from the start of the recording)
+  let whisper = null;
+  async function transcribe(blob) {
+    capBusy.step(1, 'The first time, your browser downloads the speech model (about 80 MB). ');
+    const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+    let buf;
+    try { buf = await ctx.decodeAudioData(await blob.arrayBuffer()); } finally { if (ctx.close) ctx.close(); }
+    const n = buf.length, mono = new Float32Array(n);
+    for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
+    if (!whisper) whisper = new Worker(new URL('whisper-worker.js?v=20261130a', location.href), { type: 'module' });
+    return new Promise((resolve, reject) => {
+      const files = {};
+      whisper.onmessage = (e) => {
+        const m = e.data || {};
+        if (m.type === 'load') {
+          files[m.file] = m;
+          const tot = Object.values(files).reduce((a, x) => a + (x.total || 0), 0), got = Object.values(files).reduce((a, x) => a + (x.loaded || 0), 0);
+          capBusy.step(1, tot ? `Downloading the speech model: ${Math.round((got / tot) * 100)}% of ${Math.round(tot / 1e6)} MB (only the first time). ` : 'Downloading the speech model… ');
+        } else if (m.type === 'run') capBusy.step(2, `About ${fmtTime(n / 16000)} of sound: this takes a minute or two. `);
+        else if (m.type === 'done') resolve(m.chunks || []);
+        else if (m.type === 'error') reject(new Error(m.message));
+      };
+      whisper.onerror = (e) => reject(new Error(e.message || 'The speech model could not start'));
+      whisper.postMessage({ audio: mono, language: ES ? 'spanish' : 'english' }, [mono.buffer]);
+    });
+  }
+  // "Next 10 minutes from the sound" (in the status line and in My videos)
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-capnext]');
+    if (!b) return;
+    cancelTry();
+    const from = +b.dataset.from || 0;
+    $('vFrom').value = ''; $('vTo').value = ''; // the next 10 minutes, not an old range
+    openCapture(b.dataset.capnext, { from, to: null });
+  });
+  window.__peweShadowTest.capture = { transcribe, openCapture, buildSentences, phrasesToSentences }; // for developer checks
+
+
 
   // ---- loading a video ----
   function vMsg(html) { $('vMsg').innerHTML = html; }
@@ -1207,10 +1409,10 @@
     const known = videoById(id);
     startVideo({ id, title: known ? known.title : '', auto: false, sents: buildSentences(pieces), added: known && known.added, rounds: known ? known.rounds : 1, bestAvg: known ? known.bestAvg : null });
   });
-  async function startVideo({ id, title, auto, sents, i = 0, results = [], added, rounds = 1, bestAvg = null, duration = 0, span = null, part = 0, parts = {} }) {
+  async function startVideo({ id, title, auto, sents, i = 0, results = [], added, rounds = 1, bestAvg = null, duration = 0, span = null, part = 0, parts = {}, fromSound = false }) {
     if (!sents.length) return vMsg(span ? 'There are no sentences in this part of the video. Try other times or another part.' : 'I could not find any sentences in this video.');
     Object.assign(vid, { id, title: title || 'YouTube video', auto, sents, i: Math.max(0, Math.min(i, sents.length - 1)), results: results.slice(), stop: false,
-      added: added || todayKey(), rounds, bestAvg, duration, span, part, parts: { ...(parts || {}) } });
+      added: added || todayKey(), rounds, bestAvg, duration, span, part, parts: { ...(parts || {}) }, fromSound: !!fromSound });
     vMsg('');
     $('vSetup').classList.add('hidden'); $('vLib').classList.add('hidden'); $('vRun').classList.remove('hidden');
     $('vTitle').textContent = vid.title;
@@ -1247,7 +1449,7 @@
     const whole = !vid.span || (!vid.span.from && vid.span.to == null && parts.length <= 1);
     $('vAuto').textContent = `${vid.sents.length} sentences`
       + (parts.length > 1 ? ` · part ${vid.part + 1} of ${parts.length} (${fmtTime(range.from)}–${fmtTime(range.to)})` : !whole && range ? ` · ${fmtTime(range.from)}–${fmtTime(range.to)}` : '')
-      + (vid.auto ? ' · automatic captions, some words may be wrong' : '');
+      + (vid.fromSound ? ' · captions made from the sound, some words may be wrong' : vid.auto ? ' · automatic captions, some words may be wrong' : '');
     $('vPartBar').classList.toggle('hidden', parts.length <= 1);
     if (parts.length <= 1) return;
     const sum = partSummary();
@@ -1295,7 +1497,7 @@
     const entry = {
       id: vid.id, title: vid.title, auto: !!vid.auto, i: vid.i, at: Date.now(), added: vid.added || todayKey(),
       rounds: vid.rounds || 1, bestAvg: vid.bestAvg ?? null,
-      duration: vid.duration || 0, span: vid.span || null, part: vid.part || 0, parts: partSummary(),
+      duration: vid.duration || 0, span: vid.span || null, part: vid.part || 0, parts: partSummary(), fromSound: !!vid.fromSound,
       sents: vid.sents.map((x) => ({ text: x.text, start: r2(x.start), end: r2(x.end) })),
       results: vid.sents.map((x, k) => (vid.results[k] ? { pct: vid.results[k].pct ?? null } : null))
     };
@@ -1329,6 +1531,7 @@
           <div class="row vl-acts">
             <button type="button" class="btn primary small" data-vact="go">${finished ? '▶ Open' : done || v.i ? '▶ Continue' : '▶ Start'}</button>
             <button type="button" class="btn ghost small" data-vact="new" title="Clear the scores and practise the whole video again">🔄 Start over</button>
+            ${v.fromSound && v.span && v.duration && v.span.to + 1 < v.duration ? `<button type="button" class="btn mic-btn small" data-capnext="${esc(v.id)}" data-from="${Math.floor(v.span.to)}" title="Make captions from the sound for the next 10 minutes">🎧 Next 10 min</button>` : ''}
             ${done && avg !== null && v.results.some((r) => r && r.pct !== null && r.pct < 80) ? '<button type="button" class="btn ghost small" data-vact="weak" title="Go to the first sentence under 80%">🎯 Weak sentences</button>' : ''}
             <button type="button" class="btn ghost small vl-del" data-vact="del" title="Remove this video from the list">✕</button>
           </div>

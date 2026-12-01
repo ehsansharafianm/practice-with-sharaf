@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="../style.css?v=20261128c">
+  <link rel="stylesheet" href="../style.css?v=20261130a">
   <script src="../site.js?v=20261121a"></script>
 </head>
 <body>
@@ -167,6 +167,43 @@
         <p class="hint" id="vResume"></p>
       </div>
 
+      <div id="vCap" class="card hidden">
+        <div class="run-head">
+          <h2 class="v-title">🎧 Make captions from the sound</h2>
+          <button id="vCapCancel" class="btn ghost small" type="button">Cancel</button>
+        </div>
+        <p id="vCapTitle" class="muted v-cap-title"></p>
+        <div class="video-wrap"><div id="vCapPlayer"></div></div>
+        <div id="vCapIntro">
+          <p class="hint">This video has no captions you can use, so your browser will listen to it and write down what is said.
+            Nothing is uploaded: the speech-to-text model runs on this computer.</p>
+          <ol class="v-cap-steps">
+            <li>Choose the part to listen to (up to 10 minutes each time).</li>
+            <li>Click <b>🎧 Start listening</b>. Your browser asks what to share: choose <b>this tab</b>, make sure
+              <b>“Also share tab audio”</b> is on, then click <b>Share</b>.</li>
+            <li>The video plays once. Keep this tab open until it ends.</li>
+            <li>Then the captions are written (a minute or two; the first time, the browser also downloads the speech model, about 80 MB).</li>
+          </ol>
+          <div class="row v-times" style="margin-top:6px">
+            <label class="v-time">From <input id="vCapFrom" type="text" inputmode="numeric" placeholder="0:00" spellcheck="false"></label>
+            <label class="v-time">To <input id="vCapTo" type="text" inputmode="numeric" placeholder="end" spellcheck="false"></label>
+            <span id="vCapLen" class="muted v-time-hint"></span>
+          </div>
+          <div class="row"><button id="vCapStart" class="btn mic-btn big-go" type="button">🎧 Start listening</button></div>
+        </div>
+        <div id="vCapRun" class="hidden">
+          <div class="run-head" style="margin-top:12px"><span id="vCapProgress" class="counter"></span>
+            <button id="vCapStop" class="btn ghost small" type="button">⏹ Stop and write the captions</button></div>
+          <div class="progress"><div id="vCapBar" class="bar"></div></div>
+        </div>
+        <div id="vCapBusy" class="v-busy hidden" role="status" aria-live="polite">
+          <span class="spinner" aria-hidden="true"></span>
+          <div class="v-busy-main"><b class="v-busy-text"></b><span class="v-busy-sub muted"></span></div>
+          <span class="v-busy-time muted"></span>
+        </div>
+        <div id="vCapErr" class="v-error hidden" role="alert"></div>
+      </div>
+
       <div id="vLib" class="card hidden">
         <h2>My videos <span id="vLibCount" class="muted"></span></h2>
         <div id="vLibList" class="vl-list"></div>
@@ -284,7 +321,7 @@
 
   <footer class="foot"><a class="home-link" href="../">Practice with Sharaf</a> · Shadowing Practice</footer>
   <script src="../spanish.js?v=20261120a"></script>
-  <script src="app.js?v=20261128h"></script>
+  <script src="app.js?v=20261130d"></script>
   <script type="module" src="../account.js?v=20261121a"></script>
 </body>
 </html>

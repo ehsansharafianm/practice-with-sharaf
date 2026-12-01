@@ -739,3 +739,8 @@ code { background: var(--bg); padding: 1px 6px; border-radius: 6px; font-size: .
 .v-error-acts { margin-top: 12px; }
 .v-error-acts a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .v-error-inline { color: var(--bad); font-weight: 600; }
+
+/* Make captions from the sound */
+.v-cap-title { margin: 4px 0 0; }
+.v-cap-steps { margin: 6px 0 4px; padding-left: 22px; }
+.v-cap-steps li { margin: 4px 0; }

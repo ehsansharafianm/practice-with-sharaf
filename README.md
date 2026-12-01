@@ -49,6 +49,9 @@ It is one of the fastest ways to sound natural, and now you can do it with **any
 6. **Long videos in parts.** A video longer than 20 minutes is cut into **10-minute parts**: pick a part, then *Next part ▶*.
    You can also type a **start and end time** (like `1:20:00` to `1:35:00`), and a link with a time (`&t=1h20m`) opens the part with that moment.
    *My videos* remembers which part you are on and how you did in each part.
+7. **No captions? Make them from the sound.** Some videos (often news) have no captions at all. Click **🎧 Make captions from the sound**,
+   share the tab's sound, and the video plays once while your browser writes down what is said (Whisper speech-to-text, running on your
+   computer; the model is downloaded once, about 80 MB). Up to 10 minutes each time, in Chrome or Edge on a computer.
 6. **Come back to it.** *My videos* keeps every video you practised, with your place and scores. Continue where you stopped, jump to your weak sentences, or start over for a new round.
 
 <p align="center">
@@ -146,6 +149,7 @@ tools/build_pron.py  Builds pronunciation/data from the CMU Pronouncing Dictiona
 shadowing/        Shadowing Practice
   index.html
   app.js
+  whisper-worker.js  speech-to-text in the browser (Whisper, Transformers.js) for videos without captions
 vocabulary/       Vocabulary: the learner's own word library (one per language), flashcards, quiz
   index.html
   app.js
