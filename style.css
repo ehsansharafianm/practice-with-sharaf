@@ -7,8 +7,8 @@
   --text: #13203b;             /* navy ink */
   --muted: #5a6780;
   --line: #d3dbe6;
-  --accent: #13203b;           /* navy: main buttons, the current tab */
-  --accent-hover: #23345c;
+  --accent: #0f8b8d;           /* the site's green: main buttons, the current page */
+  --accent-hover: #0c7577;
   --accent2: #c8102e;          /* stamp red */
   --accent-ink: #ffffff;
   --sun: #ffd34d;              /* highlighter yellow: stressed words */
@@ -37,10 +37,10 @@
   --text: #eef2fa;
   --muted: #9aa7c2;
   --line: #2a3756;
-  --accent: #eef2fa;
-  --accent-hover: #ffffff;
+  --accent: #3cc6c4;
+  --accent-hover: #5fd4d2;
   --accent2: #ff4d64;
-  --accent-ink: #0d1424;
+  --accent-ink: #04201f;
   --sun: rgba(255, 211, 77, 0.42);
   --menu: #152038;
   --letters: rgba(238, 242, 250, 0.045);
