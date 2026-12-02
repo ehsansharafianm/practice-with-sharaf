@@ -153,7 +153,7 @@ async function start() {
             <li>${pw ? '<span class="ok-dot">✓</span> Email and password' : '<span class="no-dot">–</span> No password yet'}</li>
           </ul>
           ${api.user.email ? `<button type="button" class="btn small acct-pw">${pw ? 'Change password' : 'Set a password'}</button>` : ''}
-          ${!pw && g ? '<p class="acct-note">With a password, you can also sign in on any device with your email and password.</p>' : ''}
+          ${!pw && g ? '<p class="acct-note">Add a password to sign in with your email too.</p>' : ''}
         </div>
         <button type="button" class="btn ghost small acct-out">Sign out</button>
       </div>`;
@@ -179,7 +179,7 @@ async function start() {
     pwd.querySelector('.d-title').textContent = pw ? 'Change password' : 'Set a password';
     pwd.querySelector('.p-email').textContent = auth.currentUser.email || '';
     pwd.querySelector('.p-cur').hidden = !pw;
-    pwd.querySelector('.p-cur-hint').textContent = g ? 'Forgot it? Leave it empty and confirm with Google.' : '';
+    pwd.querySelector('.p-cur-hint').textContent = g ? 'Forgot it? Leave empty to confirm with Google.' : '';
     pwd.querySelector('.p-reset').hidden = !pw;
     pwd.querySelector('.d-submit').textContent = pw ? 'Save new password' : 'Set password';
     pwd.querySelector('.p-form').reset();
@@ -201,7 +201,7 @@ async function start() {
     pwd.innerHTML = `
       <button type="button" class="d-close" aria-label="Close">✕</button>
       <h2 class="d-title">Set a password</h2>
-      <p class="hint">Then on any device you can sign in with <b class="p-email"></b> and this password, or with Google as before. Your words and scores stay the same.</p>
+      <p class="hint">Sign in anywhere with <b class="p-email"></b> and this password, or with Google.</p>
       <form class="d-form p-form" novalidate>
         <input type="email" name="username" class="p-user" autocomplete="username" tabindex="-1" aria-hidden="true">
         <label class="p-cur">Current password<input name="cur" type="password" autocomplete="current-password"><span class="p-cur-hint muted"></span></label>
@@ -261,8 +261,8 @@ async function start() {
         f.hidden = true;
         pwd.querySelector('.p-done').hidden = false;
         pwd.querySelector('.p-done-text').textContent = had
-          ? 'Your new password is saved. Use it next time you sign in with your email.'
-          : `Your password is set. On a new device, click Sign in, then type ${user.email} and this password. "Continue with Google" still works too.`;
+          ? 'New password saved.'
+          : `Password set. You can now sign in with ${user.email} and this password.`;
       } catch (err) {
         pmsg(friendly(err));
       } finally {

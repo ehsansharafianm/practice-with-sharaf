@@ -307,10 +307,15 @@
     $('shadow').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   $('sListen').addEventListener('click', () => { if (cur) speak(cur.text); });
-  let running = false;
-  $('sGo').addEventListener('click', async () => {
-    if (!cur) return;
+  let running = false, sTry = 0;
+  $('sGo').addEventListener('click', () => {
     if (running) { if (mic) mic.stop(); if (canSpeak) speechSynthesis.cancel(); return; }
+    listenThenRepeat();
+  });
+  // Read the sentence, record the learner, score. A newer try (Next sentence) makes an older one stop quietly.
+  async function listenThenRepeat() {
+    if (!cur) return;
+    const me = ++sTry, live = () => me === sTry;
     if (!SR && !canRecord) { $('sStatus').textContent = 'Recording is not supported in this browser. Try Chrome or Edge.'; return; }
     running = true;
     const go = $('sGo');
@@ -331,10 +336,12 @@
       go.textContent = '👂 Listen…';
       $('sStatus').textContent = 'Listen to the voice…';
       const modelSec = await speak(cur.text);
+      if (!live()) return;
       go.textContent = '🎙️ Your turn! (click to stop)';
       $('sStatus').innerHTML = '<b>Your turn:</b> say the sentence now, the same way.';
       r = await listenOnce(Math.max(modelSec, est) * 2 + 4);
     }
+    if (!live()) return;
     running = false;
     go.classList.remove('on'); go.textContent = '🔁 Listen, then repeat again';
     $('sStatus').textContent = '';
@@ -345,12 +352,24 @@
     $('sStatus').textContent = 'Checking…';
     let a = null;
     if (r.audio) { try { a = await analyse(r.audio); } catch (e) { console.warn('Analysis failed', e); } }
+    if (!live()) return;
     $('sStatus').textContent = '';
-    $('sResult').innerHTML = (await scoreTry(cur, r.heard, a, !!SR)).html;
-  });
+    const html = (await scoreTry(cur, r.heard, a, !!SR)).html;
+    if (live()) $('sResult').innerHTML = html;
+  }
+  // Stops a try that is going on and puts the button back.
+  function stopOne() {
+    sTry++;
+    if (canSpeak) speechSynthesis.cancel();
+    if (mic) mic.stop();
+    running = false;
+    $('sGo').classList.remove('on'); $('sGo').textContent = '🔁 Listen, then repeat';
+    $('sStatus').textContent = ''; $('tDoneSpeak').classList.add('hidden');
+  }
   let audioEl = null;
   $('sMine').addEventListener('click', () => { if (!lastAudio) return; if (audioEl) audioEl.pause(); audioEl = new Audio(lastAudio); audioEl.play().catch(() => {}); });
-  $('sNext').addEventListener('click', () => { const s = queue.shift(); if (s) open(s, { fromQueue: true }); });
+  // Next sentence: open it, read it, and wait for the learner to repeat it.
+  $('sNext').addEventListener('click', () => { const s = queue.shift(); if (!s) return; stopOne(); open(s, { fromQueue: true }); listenThenRepeat(); });
   // ☆ / ★ on the shadowing card. The sentence must be in My sentences to be a favorite.
   function favButton() {
     const on = !!(cur && cur.fav);
@@ -786,6 +805,7 @@
   });
   $('tSkip').addEventListener('click', () => {
     if (!run.active) return;
+    if (run.paused) { run.paused = false; loop(); return; } // paused after a sentence: read the next one and wait for the learner
     if (run.phase === 'wait') { wake(); return; }
     run.skipNow = true;
     if (canSpeak) speechSynthesis.cancel();
@@ -1166,7 +1186,7 @@
   // browser) writes down what is said, with times. The result is practised like any video.
   // =====================================================
   const CAP_MAX = 600;
-  const cap = { id: '', title: '', duration: 0, player: null, from: 0, to: 0, stream: null, rec: null, chunks: [], marks: [], r0: 0, tick: null, stopping: false };
+  const cap = { id: '', title: '', duration: 0, player: null, from: 0, to: 0, stream: null, rec: null, chunks: [], samples: [], r0: 0, tick: null, stopping: false };
   function canCaptureSound() {
     return !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && window.MediaRecorder && window.Worker) && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   }
@@ -1241,7 +1261,7 @@
       capError('The tab\'s sound was not shared', 'Click <b>🎧 Start listening</b> again, choose <b>this tab</b>, and turn on <b>“Also share tab audio”</b> before clicking <b>Share</b>.');
       return;
     }
-    Object.assign(cap, { from: r.from, to: r.to, stream, chunks: [], marks: [], stopping: false });
+    Object.assign(cap, { from: r.from, to: r.to, stream, chunks: [], samples: [], stopping: false });
     cap.rec = new MediaRecorder(new MediaStream(audio));
     cap.rec.ondataavailable = (e) => { if (e.data && e.data.size) cap.chunks.push(e.data); };
     cap.rec.start(1000);
@@ -1250,20 +1270,74 @@
     $('vCapIntro').classList.add('hidden'); $('vCapRun').classList.remove('hidden');
     capBusy.start(0, `${fmtTime(cap.from)}–${fmtTime(cap.to)}. Keep this tab open. `);
     cap.player.seekTo(cap.from, true); cap.player.playVideo();
-    // where the video was at each moment it started playing, so the times stay right after a pause or buffering
-    let wasPlaying = false;
+    // Five times a second: where the video is, compared with the recording. Only the stretches where the video's own
+    // clock moves with the sound are kept, so ads, buffering and pauses are left out of the captions.
     clearInterval(cap.tick);
+    let lastV = cap.from;
     cap.tick = setInterval(() => {
-      const st = cap.player.getPlayerState(), t = cap.player.getCurrentTime();
-      if (st === 1 && !wasPlaying) cap.marks.push({ a: (performance.now() - cap.r0) / 1000, v: t });
-      wasPlaying = st === 1;
-      const done = Math.max(0, Math.min(1, (t - cap.from) / (cap.to - cap.from)));
+      const st = cap.player.getPlayerState(), t = cap.player.getCurrentTime(), ad = adPlaying();
+      cap.samples.push({ a: (performance.now() - cap.r0) / 1000, v: t, st, ad });
+      if (!ad && st === 1) lastV = t;
+      const done = Math.max(0, Math.min(1, (lastV - cap.from) / (cap.to - cap.from)));
       $('vCapBar').style.width = Math.round(done * 100) + '%';
-      $('vCapProgress').textContent = st === 2 ? `Paused at ${fmtTime(t)}: press play on the video to go on.` : `Listening: ${fmtTime(t)} of ${fmtTime(cap.to)}`;
-      if (t >= cap.to || st === 0) finishListening();
+      $('vCapProgress').textContent = ad ? '📺 An ad is playing: its sound is left out. Listening goes on after the ad.'
+        : st === 2 ? `Paused at ${fmtTime(t)}: press play on the video to go on.` : `Listening: ${fmtTime(lastV)} of ${fmtTime(cap.to)}`;
+      if (!ad && (t >= cap.to || (st === 0 && t >= Math.min(cap.to, cap.duration || cap.to) - 3))) finishListening();
     }, 200);
   });
   $('vCapStop').addEventListener('click', () => finishListening());
+  // During an ad the player reports the ad's video or the ad's length instead of the chosen video's.
+  function adPlaying() {
+    try {
+      const d = cap.player.getVideoData && cap.player.getVideoData();
+      if (d && d.video_id && d.video_id !== cap.id) return true;
+      const len = cap.player.getDuration ? cap.player.getDuration() : 0;
+      if (len > 0 && cap.duration > 0 && Math.abs(len - cap.duration) > 3) return true;
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+  // The stretches of the recording that are the chosen video itself: the player is playing, it is not an ad,
+  // and the video's clock moves forward together with the recording (an ad, buffering or a pause breaks that).
+  // -> [{ a0, a1, v0 }] (recording seconds a0–a1 are video seconds v0 onwards)
+  function contentSpans(samples, rate = 1) {
+    const spans = []; let cur = null, maxV = -Infinity;
+    for (let i = 1; i < samples.length; i++) {
+      const p = samples[i - 1], q = samples[i], da = q.a - p.a, dv = q.v - p.v;
+      const ok = p.st === 1 && q.st === 1 && !p.ad && !q.ad && da > 0 && Math.abs(dv - da * rate) < 0.08 + 0.1 * da && q.v >= maxV - 1;
+      if (ok) {
+        if (cur) cur.a1 = q.a; else { cur = { a0: p.a, a1: q.a, v0: p.v }; spans.push(cur); }
+        maxV = Math.max(maxV, q.v);
+      } else cur = null;
+    }
+    // a single late timer tick should not cut a word: join pieces that carry on the same video time
+    const out = [];
+    for (const x of spans) {
+      const y = out[out.length - 1];
+      if (y && x.a0 - y.a1 < 1.5 && Math.abs((x.v0 - (y.v0 + (y.a1 - y.a0) * rate)) - (x.a0 - y.a1) * rate) < 0.4) y.a1 = x.a1;
+      else out.push({ ...x });
+    }
+    return out.filter((x) => x.a1 - x.a0 >= 0.4);
+  }
+  // Keeps only the given stretches of the sound (with a short silence between them, so words are not glued together).
+  // -> { audio, toVideo(seconds in the new sound) }
+  function cutAudio(mono, spans, rate = 1, sr = 16000) {
+    const GAP = 0.4, parts = [];
+    let len = 0;
+    for (const x of spans) {
+      const i0 = Math.max(0, Math.floor(x.a0 * sr)), i1 = Math.min(mono.length, Math.floor(x.a1 * sr));
+      if (i1 <= i0) continue;
+      parts.push({ i0, i1, o0: len / sr, v0: x.v0 + (i0 / sr - x.a0) * rate });
+      len += (i1 - i0) + Math.round(GAP * sr);
+    }
+    const audio = new Float32Array(len);
+    for (const p of parts) audio.set(mono.subarray(p.i0, p.i1), Math.round(p.o0 * sr));
+    const toVideo = (o) => {
+      let p = parts[0];
+      for (const x of parts) if (x.o0 <= o + 0.05) p = x;
+      return p ? p.v0 + (o - p.o0) * rate : o;
+    };
+    return { audio, toVideo };
+  }
 
   function stopRecording(discard) {
     clearInterval(cap.tick); cap.tick = null;
@@ -1281,14 +1355,15 @@
     const blob = await new Promise((resolve) => { rec.onstop = () => resolve(new Blob(cap.chunks, { type: rec.mimeType || 'audio/webm' })); stopRecording(false); });
     cap.rec = null;
     $('vCapRun').classList.add('hidden');
-    if (!cap.marks.length || blob.size < 2000) { capBusy.end(); capError('Nothing was heard', 'The video did not play while listening. Click <b>↻ Try again</b> and let the video play.'); return; }
+    let rate = 1;
+    try { rate = (cap.player.getPlaybackRate && cap.player.getPlaybackRate()) || 1; } catch (e) { /* ignore */ }
+    const spans = contentSpans(cap.samples, rate);
+    if (!spans.length || blob.size < 2000) { capBusy.end(); capError('Nothing was heard', 'The video did not play while listening. Click <b>↻ Try again</b> and let the video play.'); return; }
     try {
-      const chunks = await transcribe(blob);
+      const { chunks, toVideo } = await transcribe(blob, spans, rate);
       capBusy.step(3, '');
-      // audio time -> video time, from the moments the video started playing
-      const toVideo = (a) => { let m = cap.marks[0]; for (const x of cap.marks) if (x.a <= a + 0.05) m = x; return m.v + (a - m.a); };
       const pieces = chunks.filter((c) => c.text && c.text.trim() && c.timestamp && c.timestamp[0] != null)
-        .map((c) => { const a = c.timestamp[0], b = c.timestamp[1] != null ? c.timestamp[1] : a + 3; return { t: toVideo(a), d: Math.max(0.3, b - a), w: c.text.trim() }; })
+        .map((c) => { const a = c.timestamp[0], b = c.timestamp[1] != null ? c.timestamp[1] : a + 3; return { t: toVideo(a), d: Math.max(0.3, (b - a) * rate), w: c.text.trim() }; })
         .filter((x) => x.t >= cap.from - 2 && x.t < Math.max(endAt, cap.from) + 2);
       const sents = buildSentences(phrasesToSentences(pieces));
       capBusy.end();
@@ -1315,15 +1390,18 @@
       return { ...x, w };
     });
   }
-  // Whisper in a Web Worker: recording -> [{ timestamp: [start, end], text }] (seconds from the start of the recording)
+  // Whisper in a Web Worker: recording -> { chunks: [{ timestamp: [start, end], text }], toVideo(start) }.
+  // With spans, only those stretches of the recording are written (no ads), and toVideo gives the video time.
   let whisper = null;
-  async function transcribe(blob) {
+  async function transcribe(blob, spans, rate = 1) {
     capBusy.step(1, 'The first time, your browser downloads the speech model (about 80 MB). ');
     const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
     let buf;
     try { buf = await ctx.decodeAudioData(await blob.arrayBuffer()); } finally { if (ctx.close) ctx.close(); }
     const n = buf.length, mono = new Float32Array(n);
     for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
+    const cut = spans ? cutAudio(mono, spans, rate) : { audio: mono, toVideo: (a) => a };
+    const sound = cut.audio;
     if (!whisper) whisper = new Worker(new URL('whisper-worker.js?v=20261130a', location.href), { type: 'module' });
     return new Promise((resolve, reject) => {
       const files = {};
@@ -1333,12 +1411,12 @@
           files[m.file] = m;
           const tot = Object.values(files).reduce((a, x) => a + (x.total || 0), 0), got = Object.values(files).reduce((a, x) => a + (x.loaded || 0), 0);
           capBusy.step(1, tot ? `Downloading the speech model: ${Math.round((got / tot) * 100)}% of ${Math.round(tot / 1e6)} MB (only the first time). ` : 'Downloading the speech model… ');
-        } else if (m.type === 'run') capBusy.step(2, `About ${fmtTime(n / 16000)} of sound: this takes a minute or two. `);
-        else if (m.type === 'done') resolve(m.chunks || []);
+        } else if (m.type === 'run') capBusy.step(2, `About ${fmtTime(sound.length / 16000)} of sound: this takes a minute or two. `);
+        else if (m.type === 'done') resolve({ chunks: m.chunks || [], toVideo: cut.toVideo });
         else if (m.type === 'error') reject(new Error(m.message));
       };
       whisper.onerror = (e) => reject(new Error(e.message || 'The speech model could not start'));
-      whisper.postMessage({ audio: mono, language: ES ? 'spanish' : 'english' }, [mono.buffer]);
+      whisper.postMessage({ audio: sound, language: ES ? 'spanish' : 'english' }, [sound.buffer]);
     });
   }
   // "Next 10 minutes from the sound" (in the status line and in My videos)
@@ -1350,7 +1428,7 @@
     $('vFrom').value = ''; $('vTo').value = ''; // the next 10 minutes, not an old range
     openCapture(b.dataset.capnext, { from, to: null });
   });
-  window.__peweShadowTest.capture = { transcribe, openCapture, buildSentences, phrasesToSentences }; // for developer checks
+  window.__peweShadowTest.capture = { transcribe, openCapture, buildSentences, phrasesToSentences, contentSpans, cutAudio }; // for developer checks
 
 
 
@@ -1615,9 +1693,9 @@
     const s = vid.sents[k];
     await playPart(s.start, s.end, newRun());
   }
-  // Previous / Next go to the sentence and play it from the video right away.
-  $('vPrev').addEventListener('click', () => { goTo(vid.i - 1); playOnly(vid.i); });
-  $('vNext').addEventListener('click', () => { goTo(vid.i + 1); playOnly(vid.i); });
+  // Previous / Next go to the sentence, play it from the video, then record the learner (like "Play, then repeat").
+  $('vPrev').addEventListener('click', () => { goTo(vid.i - 1); playThenRepeat(); });
+  $('vNext').addEventListener('click', () => { goTo(vid.i + 1); playThenRepeat(); });
   $('vPlay').addEventListener('click', () => playOnly(vid.i));
   $('vTable').addEventListener('click', (e) => {
     const tr = e.target.closest('tr[data-k]');
@@ -1639,8 +1717,11 @@
   });
 
   // Play the sentence, record the learner, score; with "Go on by itself", continue with the next one.
-  $('vGo').addEventListener('click', async () => {
+  $('vGo').addEventListener('click', () => {
     if (vid.busy) { cancelTry(); return; } // the green button also stops
+    playThenRepeat();
+  });
+  async function playThenRepeat() {
     if (!SR && !canRecord) { $('vStatus').textContent = 'Recording is not supported in this browser. Try Chrome or Edge.'; return; }
     cancelTry(); // stops a Speaker play that may be going on
     const run = newRun();
@@ -1693,7 +1774,7 @@
       }
       flushCloud();
     }
-  });
+  }
 
   // ---------- my sentences ----------
   function showTab(name) {
