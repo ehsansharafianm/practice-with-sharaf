@@ -138,6 +138,7 @@ async function start() {
       return;
     }
     const name = displayName();
+    const pw = hasPassword(), g = hasGoogle();
     slot.innerHTML = `
       <button type="button" class="acct-btn me" aria-haspopup="true" aria-expanded="false" title="${esc(name)}">
         <span class="avatar">${esc(name[0].toUpperCase())}</span><span class="acct-name">${esc(name.split(' ')[0])}</span>
@@ -145,12 +146,129 @@ async function start() {
       <div class="acct-menu" hidden>
         <div class="acct-who"><b>${esc(name)}</b><br><span class="muted">${esc(api.user.email || '')}</span></div>
         <p class="acct-note">Your words and scores are saved to your account${api.isTeacher ? '. You are signed in as the teacher.' : '.'}</p>
+        <div class="acct-sec">
+          <div class="acct-sec-title">🔒 Sign-in and security</div>
+          <ul class="acct-ways">
+            ${g ? '<li><span class="ok-dot">✓</span> Google</li>' : ''}
+            <li>${pw ? '<span class="ok-dot">✓</span> Email and password' : '<span class="no-dot">–</span> No password yet'}</li>
+          </ul>
+          ${api.user.email ? `<button type="button" class="btn small acct-pw">${pw ? 'Change password' : 'Set a password'}</button>` : ''}
+          ${!pw && g ? '<p class="acct-note">With a password, you can also sign in on any device with your email and password.</p>' : ''}
+        </div>
         <button type="button" class="btn ghost small acct-out">Sign out</button>
       </div>`;
     const btn = slot.querySelector('.me'), menu = slot.querySelector('.acct-menu');
     btn.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); };
     document.addEventListener('click', (e) => { if (!slot.contains(e.target)) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
     slot.querySelector('.acct-out').onclick = () => api.signOut();
+    const pwBtn = slot.querySelector('.acct-pw');
+    if (pwBtn) pwBtn.onclick = () => { menu.hidden = true; openPassword(); };
+  }
+
+  // ---------- sign-in methods: set or change a password ----------
+  function methods() { return ((auth.currentUser && auth.currentUser.providerData) || []).map((p) => p.providerId); }
+  function hasPassword() { return methods().includes('password'); }
+  function hasGoogle() { return methods().includes('google.com'); }
+  // Firebase asks for a fresh sign-in before it changes a password. Confirm with Google, or with the current password.
+  const confirmWithGoogle = () => A.reauthenticateWithPopup(auth.currentUser, new A.GoogleAuthProvider());
+
+  let pwd;
+  function openPassword() {
+    if (!pwd) buildPassword();
+    const pw = hasPassword(), g = hasGoogle();
+    pwd.querySelector('.d-title').textContent = pw ? 'Change password' : 'Set a password';
+    pwd.querySelector('.p-email').textContent = auth.currentUser.email || '';
+    pwd.querySelector('.p-cur').hidden = !pw;
+    pwd.querySelector('.p-cur-hint').textContent = g ? 'Forgot it? Leave it empty and confirm with Google.' : '';
+    pwd.querySelector('.p-reset').hidden = !pw;
+    pwd.querySelector('.d-submit').textContent = pw ? 'Save new password' : 'Set password';
+    pwd.querySelector('.p-form').reset();
+    pwd.querySelector('.p-user').value = auth.currentUser.email || '';
+    pwd.querySelector('.p-form').hidden = false;
+    pwd.querySelector('.p-done').hidden = true;
+    pmsg('');
+    pwd.showModal();
+  }
+  api.openPassword = openPassword;
+  function pmsg(text, ok) {
+    const el = pwd.querySelector('.d-msg');
+    el.textContent = text;
+    el.className = 'd-msg' + (ok ? ' ok' : text ? ' err' : '');
+  }
+  function buildPassword() {
+    pwd = document.createElement('dialog');
+    pwd.className = 'auth-dialog';
+    pwd.innerHTML = `
+      <button type="button" class="d-close" aria-label="Close">✕</button>
+      <h2 class="d-title">Set a password</h2>
+      <p class="hint">Then on any device you can sign in with <b class="p-email"></b> and this password, or with Google as before. Your words and scores stay the same.</p>
+      <form class="d-form p-form" novalidate>
+        <input type="email" name="username" class="p-user" autocomplete="username" tabindex="-1" aria-hidden="true">
+        <label class="p-cur">Current password<input name="cur" type="password" autocomplete="current-password"><span class="p-cur-hint muted"></span></label>
+        <label>New password<input name="pass" type="password" required minlength="6" autocomplete="new-password"></label>
+        <label>Type it again<input name="again" type="password" required minlength="6" autocomplete="new-password"></label>
+        <label class="p-show"><input type="checkbox" name="show"> Show passwords</label>
+        <div class="d-msg" aria-live="polite"></div>
+        <button type="submit" class="btn primary d-submit">Set password</button>
+        <button type="button" class="link d-forgot p-reset">Send me a password reset email instead</button>
+      </form>
+      <div class="p-done" hidden>
+        <p class="d-msg ok p-done-text"></p>
+        <button type="button" class="btn primary d-submit p-ok">Done</button>
+      </div>`;
+    document.body.appendChild(pwd);
+    const close = () => pwd.close();
+    pwd.querySelector('.d-close').onclick = close;
+    pwd.querySelector('.p-ok').onclick = close;
+    pwd.addEventListener('click', (e) => { if (e.target === pwd) close(); });
+    const f = pwd.querySelector('.p-form');
+    f.show.onchange = () => f.querySelectorAll('input[name=cur], input[name=pass], input[name=again]').forEach((i) => { i.type = f.show.checked ? 'text' : 'password'; });
+
+    pwd.querySelector('.p-reset').onclick = async () => {
+      try {
+        await A.sendPasswordResetEmail(auth, auth.currentUser.email);
+        pmsg(`We sent a reset link to ${auth.currentUser.email}.`, true);
+      } catch (err) { pmsg(friendly(err)); }
+    };
+
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const user = auth.currentUser;
+      if (!user || !user.email) return pmsg('Please sign in first.');
+      const had = hasPassword(), cur = f.cur.value, pass = f.pass.value;
+      if (pass.length < 6) return pmsg('Please use a password with at least 6 characters.');
+      if (pass !== f.again.value) return pmsg('The two new passwords are not the same.');
+      if (had && !cur && !hasGoogle()) return pmsg('Please type your current password.');
+      const submit = f.querySelector('.d-submit');
+      submit.disabled = true;
+      try {
+        if (had) {
+          if (cur) await A.reauthenticateWithCredential(user, A.EmailAuthProvider.credential(user.email, cur));
+          else { pmsg('Please confirm with Google in the window that opens…', true); await confirmWithGoogle(); }
+          await A.updatePassword(user, pass);
+        } else {
+          const cred = A.EmailAuthProvider.credential(user.email, pass);
+          try {
+            await A.linkWithCredential(user, cred);
+          } catch (err) {
+            if (err.code !== 'auth/requires-recent-login') throw err;
+            pmsg('For safety, please confirm with Google in the window that opens…', true);
+            await confirmWithGoogle();
+            await A.linkWithCredential(user, cred);
+          }
+        }
+        paintBar();
+        f.hidden = true;
+        pwd.querySelector('.p-done').hidden = false;
+        pwd.querySelector('.p-done-text').textContent = had
+          ? 'Your new password is saved. Use it next time you sign in with your email.'
+          : `Your password is set. On a new device, click Sign in, then type ${user.email} and this password. "Continue with Google" still works too.`;
+      } catch (err) {
+        pmsg(friendly(err));
+      } finally {
+        submit.disabled = false;
+      }
+    });
   }
 
   // ---------- sign-in dialog ----------
@@ -183,8 +301,14 @@ async function start() {
     el.className = 'd-msg' + (ok ? ' ok' : text ? ' err' : '');
   }
   const friendly = (e) => ({
-    'auth/invalid-credential': 'Email or password is not correct.',
-    'auth/wrong-password': 'Email or password is not correct.',
+    'auth/invalid-credential': 'Email or password is not correct. If you usually use Google, sign in with Google, then choose "Set a password" in your profile menu.',
+    'auth/wrong-password': 'The password is not correct.',
+    'auth/requires-recent-login': 'For safety, please sign out and sign in again, then try once more.',
+    'auth/provider-already-linked': 'This account already has a password. Use "Change password".',
+    'auth/credential-already-in-use': 'Another account already uses this email with a password.',
+    'auth/user-mismatch': 'Please confirm with the same Google account you are signed in with.',
+    'auth/popup-blocked': 'The browser blocked the Google window. Please allow pop-ups for this site and try again.',
+    'auth/operation-not-allowed': 'Email and password sign-in is switched off for this site right now.',
     'auth/user-not-found': 'No account with this email. Create one below.',
     'auth/email-already-in-use': 'An account with this email already exists. Sign in instead.',
     'auth/weak-password': 'Please use a password with at least 6 characters.',
