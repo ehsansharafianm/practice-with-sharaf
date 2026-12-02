@@ -61,6 +61,92 @@
     if (code !== lang) location.reload();
   });
 
+
+  // ---------- Line icons instead of emoji ----------
+  // Buttons and labels across the site are written with emoji (for example "🔁 Play, then repeat").
+  // Each known emoji is shown as a line icon in the site's style. New text set by the pages is changed too.
+  var ICONS = {
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+    repeat: '<path d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/>',
+    headphones: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.5"/>',
+    ear: '<path d="M7 9.5a5 5 0 1 1 10 0c0 3.2-3.5 4.2-3.5 7.2a3 3 0 0 1-5.6 1.4"/><path d="M10 10a2 2 0 1 1 3.2 1.6"/>',
+    star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/>',
+    slow: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l-3.5-4.5"/>',
+    books: '<path d="M4 4.5h4v15H4zM10 4.5h4v15h-4zM16 5.6l3.6-1 3 13.8-3.6 1z"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    next: '<path d="M18 5v14M6 5l9 7-9 7z"/>',
+    prev: '<path d="M6 5v14M18 5l-9 7 9 7z"/>',
+    speak: '<path d="M4 5h16v11H10l-4 3.5V16H4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+    speaker: '<path d="M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
+    cards: '<rect x="3" y="7" width="12" height="14" rx="2"/><path d="M8 3.5h10a2 2 0 0 1 2 2V17"/>',
+    warn: '<path d="M12 3.5L2.5 20h19zM12 10v4.5M12 17.3v.2"/>',
+    flag: '<path d="M5 21V3.5M5 4h12l-2.5 4L17 12H5"/>',
+    pause: '<path d="M9 5v14M15 5v14"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+    refresh: '<path d="M19.5 10A8 8 0 0 0 5 7.5M4.5 4v4h4M4.5 14A8 8 0 0 0 19 16.5M19.5 20v-4h-4"/>',
+    question: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.7M12 16.8v.2"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    clipboard: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.8h6v3H9zM9 11h6M9 15h4"/>',
+    pen: '<path d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3"/>',
+    file: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/>',
+    bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+    eyeoff: '<path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 9 6 9 6a15 15 0 0 1-2.4 3M6.6 7.6C4.4 9.1 3 12 3 12s4 6 9 6c1.5 0 2.8-.4 4-1"/>',
+    eye: '<path d="M2.5 12S6.5 5.5 12 5.5 21.5 12 21.5 12 17.5 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    record: '<circle cx="12" cy="12" r="6" fill="currentColor"/>',
+    hourglass: '<path d="M7 3h10M7 21h10M8 3c0 4 8 5 8 9s-8 5-8 9M16 3c0 4-8 5-8 9s8 5 8 9"/>',
+    tv: '<rect x="3" y="6.5" width="18" height="12" rx="2"/><path d="M8 21.5h8M9 2.5l3 4 3-4"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    woman: '<circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0M8 7.5c0 5-1.5 6-3 6.5M16 7.5c0 5 1.5 6 3 6.5"/>',
+    man: '<circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/>'
+  };
+  var EMOJI = {
+    '🎙': 'mic', '🔁': 'repeat', '🎧': 'headphones', '👂': 'ear', '⭐': 'star', '🐢': 'slow', '📚': 'books', '➕': 'plus',
+    '⏭': 'next', '⏮': 'prev', '🗣': 'speak', '🔊': 'speaker', '🃏': 'cards', '⚠': 'warn', '🎉': 'flag', '⏸': 'pause',
+    '⏹': 'stop', '🔄': 'refresh', '❓': 'question', '🔗': 'link', '📋': 'clipboard', '✍': 'pen', '📄': 'file', '💡': 'bulb',
+    '🙈': 'eyeoff', '👁': 'eye', '☀': 'sun', '🌙': 'moon', '🔒': 'lock', '⏺': 'record', '⏳': 'hourglass', '📺': 'tv',
+    '🎯': 'target', '👩': 'woman', '👨': 'man'
+  };
+  function icon(name) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + ICONS[name] + '</svg>'; }
+  window.PEWE_ICON = icon;
+  var EMOJI_RE = new RegExp('(' + Object.keys(EMOJI).join('|') + ')️?', 'g');
+  var SKIP = 'textarea, script, style, select, option, title, input, [contenteditable], .no-ic';
+  function swapText(node) {
+    var t = node.nodeValue, p = node.parentNode;
+    if (!p || !t || t.search(EMOJI_RE) < 0) return;
+    if (p.nodeType !== 1 || (p.closest && p.closest(SKIP)) || p.namespaceURI === 'http://www.w3.org/2000/svg') return;
+    var frag = document.createDocumentFragment(), last = 0, m;
+    EMOJI_RE.lastIndex = 0;
+    while ((m = EMOJI_RE.exec(t))) {
+      if (m.index > last) frag.appendChild(document.createTextNode(t.slice(last, m.index)));
+      var holder = document.createElement('span');
+      holder.innerHTML = icon(EMOJI[m[1]]);
+      frag.appendChild(holder.firstChild);
+      last = m.index + m[0].length;
+    }
+    if (last < t.length) frag.appendChild(document.createTextNode(t.slice(last)));
+    p.replaceChild(frag, node);
+  }
+  function swapAll(root) {
+    if (!root) return;
+    if (root.nodeType === 3) { swapText(root); return; }
+    if (root.nodeType !== 1 && root.nodeType !== 11) return;
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), list = [], n;
+    while ((n = w.nextNode())) if (n.nodeValue.search(EMOJI_RE) >= 0) list.push(n);
+    list.forEach(swapText);
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    swapAll(document.body);
+    new MutationObserver(function (muts) {
+      muts.forEach(function (m) {
+        if (m.type === 'characterData') swapText(m.target);
+        else m.addedNodes.forEach(swapAll);
+      });
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+
   document.addEventListener('DOMContentLoaded', function () {
     fillLang();
     document.querySelectorAll('[data-set-lang]').forEach(function (b) {
@@ -75,7 +161,7 @@
     var brand = document.createElement('a');
     brand.className = 'site-brand';
     brand.href = base;
-    brand.innerHTML = '<img src="' + base + 'favicon.svg?v=20261119f" alt="" width="28" height="28"><span>Practice with Sharaf</span>';
+    brand.innerHTML = '<img src="' + base + 'favicon.svg?v=20261201a" alt="" width="28" height="28"><span>Practice with Sharaf</span>';
 
     var nav = document.createElement('nav');
     nav.className = 'site-tabs';
@@ -101,7 +187,7 @@
     sw.type = 'button';
     sw.className = 'theme-switch';
     sw.setAttribute('role', 'switch');
-    sw.innerHTML = '<span class="ts-icon ts-sun" aria-hidden="true">☀️</span><span class="ts-icon ts-moon" aria-hidden="true">🌙</span><span class="ts-knob" aria-hidden="true"></span>';
+    sw.innerHTML = '<span class="ts-icon ts-sun" aria-hidden="true">' + icon('sun') + '</span><span class="ts-icon ts-moon" aria-hidden="true">' + icon('moon') + '</span><span class="ts-knob" aria-hidden="true"></span>';
     function paint() {
       var dark = root.getAttribute('data-theme') === 'dark';
       sw.setAttribute('aria-checked', dark ? 'true' : 'false');

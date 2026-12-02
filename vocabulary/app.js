@@ -797,7 +797,7 @@
     } finally {
       shadowBusy = null;
       ui.go.classList.remove('on'); ui.go.textContent = label === '🔁 Listen, then repeat' ? '🔁 Again' : label;
-      if (ui.go.textContent === '👂 Listen… (click to stop)' || ui.go.textContent === '🎙️ Your turn! (click when done)') ui.go.textContent = '🔁 Again';
+      if (/Listen… \(click to stop\)|Your turn! \(click when done\)/.test(ui.go.textContent)) ui.go.textContent = '🔁 Again';
     }
   }
   let playing = null;
