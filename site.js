@@ -167,9 +167,9 @@
   }
   // Three different drawings on each side, in the lower part of the screen; on phones three at the bottom of the page.
   var SIDE_ART = {
-    l: deskSvg('0 0 260 900', 'xMidYMax meet', [[120, 440, 1.6, -10, 0, .5, 'quill'], [130, 630, 1.5, 6, 0, .5, 'book'], [120, 810, 1.5, -8, 1, .5, 'seal']]),
-    r: deskSvg('0 0 260 900', 'xMidYMax meet', [[135, 450, 1.5, 0, 0, .5, 'ink'], [125, 630, 1.5, -8, 1, .5, 'letter'], [135, 810, 1.5, 6, 0, .5, 'scroll']]),
-    bot: deskSvg('0 0 360 150', 'xMidYMax meet', [[70, 80, 1.1, -6, 0, .5, 'book'], [180, 78, 1, 0, 1, .5, 'seal'], [290, 82, 1.05, 4, 0, .5, 'ink']])
+    l: deskSvg('0 0 260 900', 'xMidYMax meet', [[120, 440, 1.6, -10, 0, .7, 'quill'], [130, 630, 1.5, 6, 0, .7, 'book'], [120, 810, 1.5, -8, 1, .7, 'seal']]),
+    r: deskSvg('0 0 260 900', 'xMidYMax meet', [[135, 450, 1.5, 0, 0, .7, 'ink'], [125, 630, 1.5, -8, 1, .7, 'letter'], [135, 810, 1.5, 6, 0, .7, 'scroll']]),
+    bot: deskSvg('0 0 360 150', 'xMidYMax meet', [[70, 80, 1.1, -6, 0, .7, 'book'], [180, 78, 1, 0, 1, .7, 'seal'], [290, 82, 1.05, 4, 0, .7, 'ink']])
   };
   document.addEventListener('DOMContentLoaded', function () {
     ['l', 'r', 'bot'].forEach(function (k) {
