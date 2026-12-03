@@ -156,7 +156,8 @@
     ink: '<path d="M-16 30H16V6C16-2 8-4 8-10V-16H-8V-10C-8-4-16-2-16 6Z"/><path d="M-10-16H10V-22H-10Z"/><path d="M-16 16H16"/>',
     book: '<path d="M0-12C-12-20-28-20-38-16V22C-28 18-12 18 0 26C12 18 28 18 38 22V-16C28-20 12-20 0-12Z"/><path d="M0-12V26"/><path d="M-30-8C-22-10-12-10-6-6M-30 0C-22-2-12-2-6 2M6-6C12-10 22-10 30-8M6 2C12-2 22-2 30 0"/>',
     seal: (function () { var d = ''; for (var i = 0; i < 16; i++) { var a = (i / 16) * Math.PI * 2, r = i % 2 ? 26 : 30; d += (i ? 'L' : 'M') + (Math.cos(a) * r).toFixed(1) + ' ' + (Math.sin(a) * r).toFixed(1); } return '<path d="' + d + 'Z"/><circle r="18"/><path d="M0-9L2.6-2.6L9 0L2.6 2.6L0 9L-2.6 2.6L-9 0L-2.6-2.6Z"/>'; })(),
-    letter: '<rect x="-34" y="-22" width="68" height="44" rx="3"/><path d="M-34-22L0 6L34-22"/><path d="M-34 22L-8 0M34 22L8 0"/>'
+    letter: '<rect x="-34" y="-22" width="68" height="44" rx="3"/><path d="M-34-22L0 6L34-22"/><path d="M-34 22L-8 0M34 22L8 0"/>',
+    scroll: '<path d="M-26-30H22C30-30 30-18 22-18H-18"/><path d="M-26-30C-34-30-34-18-26-18H-18V30"/><path d="M-18 30H26C34 30 34 18 26 18V-18"/><path d="M-18 30C-26 30-26 18-18 18"/><path d="M-8-6H16M-8 4H16M-8 14H8"/>'
   };
   function deskItem(x, y, s, rot, red, op, name) {
     return '<g class="' + (red ? 'sa-red' : 'sa-ink') + '" transform="translate(' + x + ' ' + y + ') rotate(' + rot + ') scale(' + s + ')" stroke-width="' + (2 / s).toFixed(2) + '" opacity="' + op + '">' + DESK[name] + '</g>';
@@ -164,14 +165,14 @@
   function deskSvg(vb, par, items) {
     return '<svg viewBox="' + vb + '" preserveAspectRatio="' + par + '" aria-hidden="true" focusable="false">' + items.map(function (i) { return deskItem.apply(null, i); }).join('') + '</svg>';
   }
+  // Three different drawings on each side, in the lower part of the screen; on phones three at the bottom of the page.
   var SIDE_ART = {
-    l: deskSvg('0 0 260 900', 'xMidYMid meet', [[110, 130, 1.5, -10, 0, .3, 'quill'], [140, 320, 1.4, 6, 0, .26, 'book'], [110, 500, 1.4, -8, 1, .32, 'seal'], [140, 680, 1.4, 8, 0, .26, 'letter'], [110, 840, 1.3, 0, 0, .26, 'ink']]),
-    r: deskSvg('0 0 260 900', 'xMidYMid meet', [[140, 140, 1.4, 0, 0, .26, 'ink'], [120, 320, 1.4, -8, 0, .26, 'letter'], [150, 500, 1.6, 14, 0, .3, 'quill'], [120, 690, 1.4, 6, 1, .3, 'book'], [140, 850, 1.2, 10, 1, .32, 'seal']]),
-    top: deskSvg('0 0 360 300', 'xMaxYMin meet', [[300, 120, 1.5, 12, 0, .28, 'quill'], [250, 240, 1.1, 0, 1, .3, 'seal']]),
-    bot: deskSvg('0 0 360 220', 'xMidYMax meet', [[90, 130, 1.3, -6, 0, .26, 'book'], [280, 140, 1.2, 4, 0, .26, 'ink']])
+    l: deskSvg('0 0 260 900', 'xMidYMax meet', [[120, 440, 1.6, -10, 0, .5, 'quill'], [130, 630, 1.5, 6, 0, .5, 'book'], [120, 810, 1.5, -8, 1, .5, 'seal']]),
+    r: deskSvg('0 0 260 900', 'xMidYMax meet', [[135, 450, 1.5, 0, 0, .5, 'ink'], [125, 630, 1.5, -8, 1, .5, 'letter'], [135, 810, 1.5, 6, 0, .5, 'scroll']]),
+    bot: deskSvg('0 0 360 150', 'xMidYMax meet', [[70, 80, 1.1, -6, 0, .5, 'book'], [180, 78, 1, 0, 1, .5, 'seal'], [290, 82, 1.05, 4, 0, .5, 'ink']])
   };
   document.addEventListener('DOMContentLoaded', function () {
-    ['l', 'r', 'top', 'bot'].forEach(function (k) {
+    ['l', 'r', 'bot'].forEach(function (k) {
       var el = document.createElement('div');
       el.className = 'side-art side-art-' + k;
       el.setAttribute('aria-hidden', 'true');
