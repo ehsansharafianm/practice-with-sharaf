@@ -1,4 +1,4 @@
-/* Shadowing engine — Practice with Sharaf
+/* Shadowing engine — Sharaf Language Lab
  * Shared by the Shadowing page logic and the Vocabulary page's ⭐ Sentences: stress and the expected melody,
  * recording + speech recognition, word comparison, voice melody analysis, and the score with tips.
  * Copied from shadowing/app.js so that both pages score a try in exactly the same way.

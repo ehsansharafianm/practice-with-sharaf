@@ -1,5 +1,5 @@
 rules_version = '2';
-// Security rules for Practice with Sharaf.
+// Security rules for Sharaf Language Lab.
 // Paste into: Firebase console -> Firestore Database -> Rules -> Publish.
 service cloud.firestore {
   match /databases/{database}/documents {

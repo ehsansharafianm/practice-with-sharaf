@@ -1,4 +1,4 @@
-/* Speech to text in the browser (Whisper, via Transformers.js) — Practice with Sharaf
+/* Speech to text in the browser (Whisper, via Transformers.js) — Sharaf Language Lab
  * Runs as a module Web Worker, so the page stays responsive while it works.
  * The model is downloaded once (from Hugging Face) and kept by the browser; the sound never leaves the computer.
  *
