@@ -1,5 +1,16 @@
 /* Passport look: boarding passes, tickets and passport stamps. Navy ink, stamp red, a little sun yellow.
    Light theme is the default; dark is chosen with the switch in the top bar (site.js sets data-theme). */
+
+/* Stand-in for Bricolage Grotesque while it downloads: an everyday font, stretched to the same width and
+   line height (measured), so the text does not move when the real font arrives. */
+@font-face {
+  font-family: "Bricolage Fallback";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans"), local("Helvetica"), local("Roboto");
+  size-adjust: 104.2%;
+  ascent-override: 89.3%;
+  descent-override: 25.9%;
+  line-gap-override: 0%;
+}
 :root {
   --page: #e9eef4;             /* the ground: cool paper */
   --bg: #f2f5f9;               /* fields, inset boxes */
@@ -27,7 +38,7 @@
   --warn: #b26b00;
   --warn-bg: #fff6d6;
   --radius: 16px;
-  --f-body: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-body: "Bricolage Grotesque", "Bricolage Fallback", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --f-mono: "DM Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
 :root[data-theme="dark"] {
