@@ -2,3 +2,12 @@ name = "pewe-captions"
 main = "src/index.js"
 compatibility_date = "2025-09-01"
 workers_dev = true
+
+# Fair-use limit: at most 20 new caption requests a minute per visitor (see src/index.js)
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 20
+  period = 60

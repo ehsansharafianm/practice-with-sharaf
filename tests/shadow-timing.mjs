@@ -49,7 +49,7 @@ async function page(lang, store) {
   await p.evaluateOnNewDocument((lang, store) => {
     if (!sessionStorage.getItem('seeded')) {
       sessionStorage.setItem('seeded', '1');
-      localStorage.setItem('pewe-lang', lang);
+      localStorage.setItem('pewe-lang', lang === 'busy' ? 'en' : lang);
       if (store) localStorage.setItem(lang === 'es' ? 'shadowing-v1-es' : 'shadowing-v1', JSON.stringify(store));
     }
     window.speechSynthesis.speak = (u) => setTimeout(() => u.onend && u.onend(), 30);
@@ -59,7 +59,11 @@ async function page(lang, store) {
     const u = r.url();
     if (u.startsWith('https://www.youtube.com/iframe_api')) return r.respond({ status: 200, contentType: 'text/javascript', body: FAKE_YT });
     if (/^https:\/\/i\.ytimg\.com\//.test(u)) return r.respond({ status: 200, contentType: 'image/png', body: '' });
-    if (u.startsWith('http://127.0.0.1:8787/captions')) { p.capCalls++; return r.respond({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(captions(lang)) }); }
+    if (u.startsWith('http://127.0.0.1:8787/captions')) {
+      p.capCalls++;
+      if (lang === 'busy') return r.respond({ status: 429, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ error: 'busy', message: 'Too many videos in a short time. Please wait a minute and try again.' }) });
+      return r.respond({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(captions(lang)) });
+    }
     r.continue();
   });
   await p.goto(BASE + 'shadowing/', { waitUntil: 'networkidle0' });
@@ -145,6 +149,15 @@ for (const lang of ['en', 'es']) {
   const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('shadowing-v1')).videos[0].tv);
   check('…and saved, so it is not done again', saved === 2);
   check('Old video: no page errors', p.errors.length === 0, p.errors.join(' | '));
+  await p.browserContext().close();
+}
+
+// The caption helper's fair-use limit: a clear message and a Try again button
+{
+  const p = await page('busy');
+  await loadLink(p);
+  const box = await p.$eval('#vErr', (e) => ({ shown: !e.classList.contains('hidden'), text: e.textContent }));
+  check('Caption helper busy: clear "wait a minute" message with Try again', box.shown && /Too many videos/.test(box.text) && /Try again/.test(box.text), box.text.replace(/\s+/g, ' ').slice(0, 90));
   await p.browserContext().close();
 }
 

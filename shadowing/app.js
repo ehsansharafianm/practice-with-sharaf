@@ -1142,6 +1142,14 @@
         buttons: `<button type="button" class="btn primary" data-err="other">🔗 Paste another link</button>`
       });
     }
+    if (data.error === 'busy') { // the caption helper's fair-use limit (20 new videos a minute)
+      return showError({
+        title: 'Too many videos in a short time',
+        why: 'The caption helper takes up to 20 new videos a minute from one computer, so it stays free and working for everyone.',
+        steps: ['Wait about a minute, then click <b>↻ Try again</b>.'],
+        buttons: '<button type="button" class="btn primary" data-err="retry">↻ Try again</button>'
+      });
+    }
     // blocked / failed: YouTube refused, or the helper could not be reached
     const blocked = data.error === 'blocked';
     return showError({

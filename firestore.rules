@@ -1,6 +1,6 @@
 rules_version = '2';
 // Security rules for Sharaf Language Lab.
-// Paste into: Firebase console -> Firestore Database -> Rules -> Publish.
+// Paste into: Firebase console -> Firestore Database -> Rules -> Publish. Steps, and how to add a teacher: docs/firebase-and-cloudflare.md
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -11,12 +11,41 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/teachers/$(request.auth.uid));
     }
 
+    // ---- what a student's document may hold ----
+    // The limits are far above what anyone reaches by practising (the website itself keeps at most 15 videos).
+    // They only stop broken or misused pages from filling an account with junk. Firestore's own limit is 1 MB per document.
+    function textOk(d, f, max) { return !(f in d) || (d[f] is string && d[f].size() <= max); }
+    function listOk(d, f, max) { return !(f in d) || (d[f] is list && d[f].size() <= max); }
+    function mapOk(d, f, max)  { return !(f in d) || (d[f] is map && d[f].size() <= max); }
+    function timeOk(d, f)      { return !(f in d) || d[f] is timestamp; }
+
+    // Dictation: words and daily scores (at the top of the document for English, in es.dict for Spanish)
+    function dictOk(d) { return listOk(d, 'words', 10000) && mapOk(d, 'days', 5000); }
+    // Pronunciation, Shadowing and Vocabulary each keep one map
+    function pronOk(x)  { return x == null || (x is map && x.keys().hasOnly(['words', 'days']) && listOk(x, 'words', 10000) && mapOk(x, 'days', 5000)); }
+    function shadOk(x)  { return x == null || (x is map && x.keys().hasOnly(['sentences', 'days', 'videos']) && listOk(x, 'sentences', 5000) && mapOk(x, 'days', 5000) && listOk(x, 'videos', 30)); }
+    function vocabOk(x) { return x == null || (x is map && x.keys().hasOnly(['words', 'mine', 'sents', 'days']) && mapOk(x, 'words', 20000) && listOk(x, 'mine', 10000) && listOk(x, 'sents', 5000) && mapOk(x, 'days', 5000)); }
+    function esOk(x) {
+      return x is map && x.keys().hasOnly(['dict', 'pron', 'shad', 'vocab'])
+        && (!('dict' in x) || x.dict == null || (x.dict is map && x.dict.keys().hasOnly(['words', 'days']) && dictOk(x.dict)))
+        && (!('pron' in x) || pronOk(x.pron)) && (!('shad' in x) || shadOk(x.shad)) && (!('vocab' in x) || vocabOk(x.vocab));
+    }
+    function studentDocOk(d) {
+      return d.keys().hasOnly(['name', 'email', 'createdAt', 'lastActive', 'words', 'days', 'pron', 'shad', 'vocab', 'es'])
+        && textOk(d, 'name', 100) && textOk(d, 'email', 320) && timeOk(d, 'createdAt') && timeOk(d, 'lastActive')
+        && dictOk(d)
+        && (!('pron' in d) || pronOk(d.pron)) && (!('shad' in d) || shadOk(d.shad)) && (!('vocab' in d) || vocabOk(d.vocab))
+        && (!('es' in d) || esOk(d.es));
+    }
+
     // One document per student: profile, Dictation words and daily scores, Pronunciation data (pron), Shadowing data (shad), Vocabulary (vocab),
-    // and the same three for Spanish inside "es" (es.dict, es.pron, es.shad, es.vocab).
+    // and the same four for Spanish inside "es" (es.dict, es.pron, es.shad, es.vocab).
     match /users/{uid} {
       allow read: if request.auth != null && (request.auth.uid == uid || isTeacher());
-      allow create, update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'email', 'createdAt', 'lastActive', 'words', 'days', 'pron', 'shad', 'vocab', 'es']);
+      allow create: if request.auth != null && request.auth.uid == uid && studentDocOk(request.resource.data);
+      // the date the account was made never changes
+      allow update: if request.auth != null && request.auth.uid == uid && studentDocOk(request.resource.data)
+        && (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
       allow delete: if request.auth != null && request.auth.uid == uid;
     }
 
