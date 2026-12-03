@@ -96,7 +96,6 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 }
 a.site-tab:hover { color: var(--accent); background: var(--bg); }
 .site-tab.active { color: var(--accent-ink); background: var(--accent); }
-.site-tab.soon { opacity: .55; cursor: default; border: 1px dashed var(--line); padding: 6px 13px; }
 
 /* light/dark slider */
 .theme-switch {
@@ -278,8 +277,6 @@ a.feature:hover { border-color: var(--accent); transform: translateY(-2px); }
 .feature .ico { font-size: 1.8rem; }
 .feature h2 { margin: 8px 0 4px; font-size: 1.15rem; }
 .feature p { margin: 0; color: var(--muted); font-size: .92rem; }
-.feature.soon { opacity: .55; border-style: dashed; }
-.feature .tag { display: inline-block; margin-top: 10px; font-size: .78rem; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 1px 9px; }
 
 .foot { text-align: center; color: var(--muted); font-size: .8rem; margin-top: 24px; }
 
@@ -597,7 +594,6 @@ code { background: var(--bg); padding: 1px 6px; border-radius: 6px; font-size: .
   .theme-switch .ts-moon { right: 7px; }
   .site-tabs { padding-top: 6px; }
   .site-tab { padding: 6px 12px; font-size: .86rem; }
-  .site-tab.soon { padding: 5px 11px; }
 
   /* page title and the page's own tabs (one line; slide sideways when they don't fit) */
   .top { padding: 14px 0 4px; }
@@ -739,7 +735,7 @@ h1, h2, h3, .site-brand { font-weight: 800; letter-spacing: -0.015em; }
 
 /* small print: codes, counters and labels in a typewriter face */
 .counter, th, .chip-label, .chip-unit, .stat-lbl, .w-state, .sent-meta, .vl-meta, .lib-item-tag, .lang-badge,
-.s-count, .feature .tag, .v-busy-steps span, .v-busy-time, .sc-key, .pscore-lbl, .v-time-hint {
+.s-count, .v-busy-steps span, .v-busy-time, .sc-key, .pscore-lbl, .v-time-hint {
   font-family: var(--f-mono); letter-spacing: .02em;
 }
 th { text-transform: uppercase; font-size: .72rem; letter-spacing: .08em; }
@@ -817,9 +813,6 @@ a.site-tab:hover { color: var(--text); background: var(--bg); }
 :root[data-theme="dark"] .feature::before { box-shadow: inset -1px 0 0 var(--line); } :root[data-theme="dark"] .feature::after { box-shadow: inset 1px 0 0 var(--line); }
 .feature h2 { margin-top: 0; font-size: 1.2rem; }
 a.feature:hover { transform: translateY(-2px); box-shadow: 0 1px 0 rgba(19,32,59,.06), 0 16px 30px -14px rgba(19,32,59,.35); }
-.feature.soon { opacity: 1; background: transparent; box-shadow: none; border: 2px dashed var(--line); }
-.feature.soon::before, .feature.soon::after { display: none; }
-.feature.soon .ico { color: var(--muted); }
 .hero h1 { font-size: 2.4rem; }
 .lang-card { border-width: 1.5px; }
 .lang-card.on { border-color: var(--accent2); box-shadow: none; background: var(--card); }

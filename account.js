@@ -29,15 +29,29 @@ if (!api.enabled) {
   });
 }
 
+// Firestore (the saved words and scores) is a big download, so guests never load it.
+// It loads when someone signs in. A small note in this browser ("was signed in") starts it early
+// for students who come back already signed in, so their data is not slower to arrive.
+const HINT = 'pewe-signed-in';
+const FS_URL = `https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`;
+let fsModule = null;
+const loadFirestore = () => (fsModule = fsModule || import(FS_URL).catch((e) => { fsModule = null; throw e; }));
+let hinted = false;
+try { hinted = localStorage.getItem(HINT) === '1'; } catch (e) { /* ignore */ }
+if (api.enabled && hinted) loadFirestore().catch(() => { /* tried again at sign-in */ });
+
 async function start() {
-  const [{ initializeApp }, A, F] = await Promise.all([
+  const [{ initializeApp }, A] = await Promise.all([
     import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`),
-    import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`),
-    import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`)
+    import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`)
   ]);
   const app = initializeApp(firebaseConfig);
   const auth = A.getAuth(app);
-  const fs = F.getFirestore(app);
+  let F = null, fs = null;
+  const firestore = async () => {
+    if (!F) { F = await loadFirestore(); fs = F.getFirestore(app); }
+    return F;
+  };
   let pendingName = '';
 
   const userDoc = () => F.doc(fs, 'users', api.user.uid);
@@ -48,6 +62,7 @@ async function start() {
   // load() gives each tool the data of the language being practised, in the English shape.
   const isEs = () => window.PEWE_LANG === 'es';
   api.load = async () => {
+    await firestore();
     const snap = await F.getDoc(userDoc());
     if (!snap.exists()) return null;
     const d = snap.data();
@@ -56,7 +71,8 @@ async function start() {
     return { ...d, words: (es.dict || {}).words || [], days: (es.dict || {}).days || {}, pron: es.pron || null, shad: es.shad || null, vocab: es.vocab || null };
   };
   // Saves one tool's data for the language being practised.
-  const put = (field, value) => {
+  const put = async (field, value) => {
+    await firestore();
     const base = { name: displayName(), email: api.user.email || '', lastActive: F.serverTimestamp() };
     const data = isEs() ? { ...base, es: { [field]: value } } : { ...base, ...(field === 'dict' ? value : { [field]: value }) };
     return F.setDoc(userDoc(), data, { merge: true });
@@ -81,6 +97,7 @@ async function start() {
     await put('vocab', JSON.parse(JSON.stringify({ words: v.words || {}, mine: v.mine || [], sents: v.sents || [], days: v.days || {} })));
   };
   api.listStudents = async () => {
+    await firestore();
     const snap = await F.getDocs(F.collection(fs, 'users'));
     return snap.docs.map((d) => {
       const x = d.data();
@@ -92,8 +109,10 @@ async function start() {
   A.onAuthStateChanged(auth, async (user) => {
     api.user = user;
     api.isTeacher = false;
+    try { if (user) localStorage.setItem(HINT, '1'); else localStorage.removeItem(HINT); } catch (e) { /* ignore */ }
     if (user) {
       try {
+        await firestore();
         const ref = F.doc(fs, 'users', user.uid);
         const snap = await F.getDoc(ref);
         if (!snap.exists()) {
@@ -129,8 +148,7 @@ async function start() {
       t.href = base + 'teacher/';
       t.textContent = 'Teacher';
       if (location.pathname.replace(/index\.html$/, '').endsWith('/teacher/')) t.classList.add('active');
-      const soon = nav.querySelector('.soon');
-      nav.insertBefore(t, soon);
+      nav.appendChild(t);
     }
     if (!api.user) {
       slot.innerHTML = '<button type="button" class="acct-btn signin">Sign in</button>';

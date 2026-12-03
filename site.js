@@ -7,8 +7,7 @@
     { name: 'Vocabulary', path: 'vocabulary/' }, // words with meanings and pronunciation, and the learner's own library
     { name: 'Pronunciation', path: 'pronunciation/' },
     { name: 'Shadowing', path: 'shadowing/' },
-    { name: 'Dictation', path: 'dictation/' },
-    { name: 'More soon', path: null } // placeholder for the next tool
+    { name: 'Dictation', path: 'dictation/' }
   ];
 
   var KEY = 'pewe-theme';
@@ -148,6 +147,46 @@
   });
 
 
+  // ---------- Page tabs (Vocabulary, Pronunciation, Shadowing, Dictation) for screen readers and the keyboard ----------
+  // Each page switches tabs itself (the "active" class on .tab and on its #tab-<name> panel).
+  // Here we only add the ARIA links, keep aria-selected and tabindex in step with "active",
+  // and let Left/Right/Home/End move between tabs.
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.tabs[role="tablist"]').forEach(function (list) {
+      var tabs = Array.prototype.slice.call(list.querySelectorAll('.tab[data-tab]'));
+      if (!tabs.length) return;
+      function sync() {
+        var any = tabs.some(function (t) { return t.classList.contains('active'); });
+        tabs.forEach(function (t, i) {
+          var on = t.classList.contains('active') || (!any && i === 0);
+          t.setAttribute('aria-selected', on ? 'true' : 'false');
+          t.tabIndex = on ? 0 : -1;
+        });
+      }
+      tabs.forEach(function (t) {
+        var name = t.dataset.tab, panel = document.getElementById('tab-' + name);
+        if (!t.id) t.id = 'tabbtn-' + name;
+        if (panel) {
+          t.setAttribute('aria-controls', panel.id);
+          panel.setAttribute('role', 'tabpanel');
+          panel.setAttribute('aria-labelledby', t.id);
+        }
+        new MutationObserver(sync).observe(t, { attributes: true, attributeFilter: ['class'] });
+      });
+      list.addEventListener('keydown', function (e) {
+        var i = tabs.indexOf(document.activeElement);
+        if (i < 0) return;
+        var n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+        if (n === undefined) return;
+        e.preventDefault();
+        var next = tabs[(n + tabs.length) % tabs.length];
+        next.focus();
+        next.click();
+      });
+      sync();
+    });
+  });
+
   // ---------- Side art: the writing desk (quill, inkwell, open book, wax seal, letter) ----------
   // Faint line drawings in the empty space beside the page. Wide screens: down both sides, staying in place
   // while the page scrolls. Phones and tablets: behind the page title, and at the bottom of the page.
@@ -202,17 +241,10 @@
     nav.setAttribute('aria-label', 'Pages');
     PAGES.forEach(function (p) {
       if (p.only && p.only !== lang && here !== base + p.path) return; // a tab for one language only
-      var el;
-      if (p.path === null) {
-        el = document.createElement('span');
-        el.className = 'site-tab soon';
-        el.title = 'More practice tools are coming';
-      } else {
-        el = document.createElement('a');
-        el.className = 'site-tab';
-        el.href = base + p.path;
-        if (here === base + p.path) { el.classList.add('active'); el.setAttribute('aria-current', 'page'); }
-      }
+      var el = document.createElement('a');
+      el.className = 'site-tab';
+      el.href = base + p.path;
+      if (here === base + p.path) { el.classList.add('active'); el.setAttribute('aria-current', 'page'); }
       el.textContent = p.name;
       nav.appendChild(el);
     });
