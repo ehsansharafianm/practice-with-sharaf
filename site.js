@@ -4,10 +4,10 @@
 (function () {
   var PAGES = [
     { name: 'Home', path: '' },
-    { name: 'Dictation', path: 'dictation/' },
+    { name: 'Vocabulary', path: 'vocabulary/' }, // words with meanings and pronunciation, and the learner's own library
     { name: 'Pronunciation', path: 'pronunciation/' },
     { name: 'Shadowing', path: 'shadowing/' },
-    { name: 'Vocabulary', path: 'vocabulary/' }, // words with meanings and pronunciation, and the learner's own library
+    { name: 'Dictation', path: 'dictation/' },
     { name: 'More soon', path: null } // placeholder for the next tool
   ];
 
