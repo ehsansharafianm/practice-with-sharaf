@@ -275,3 +275,17 @@ npx wrangler deploy   # publish changes (after `npx wrangler login`)
 
 From this folder run `python -m http.server 8765` and open http://localhost:8765/.
 (The spell check needs a web server; opening the file directly skips it.)
+
+## Checks
+
+`tests/` holds browser checks (headless Google Chrome): the home page, page tabs and keyboard, the account button,
+setting a password (with a fake Firebase), the Vocabulary game, and that no page jumps while it loads.
+They run on GitHub for every push (see the **Actions** tab). To run them on your computer:
+
+```
+cd tests
+npm ci
+node run.mjs
+```
+
+They use the site on http://localhost:8000 if something already serves it there, or start their own small server.

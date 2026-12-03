@@ -230,6 +230,15 @@
       var on = b.getAttribute('data-set-lang') === lang;
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+  });
+
+  // ---------- the top bar ----------
+  // It goes in as soon as <body> begins, before the browser first draws the page.
+  // (Built later, it would appear on top and push the whole page down: a visible jump.)
+  var barBuilt = false;
+  function buildBar() {
+    if (barBuilt || !document.body) return;
+    barBuilt = true;
     var here = location.href.split('#')[0].split('?')[0].replace(/index\.html$/, '');
 
     var bar = document.createElement('header');
@@ -295,6 +304,26 @@
     // Account button + language switch + theme slider live together in the top-right corner, on every page.
     var right = document.createElement('div');
     right.className = 'site-right';
+    // The account corner starts with what this browser remembers (the last signed-in name, or "Sign in"),
+    // drawn exactly the way account.js draws it, so nothing moves when account.js takes over.
+    var acct = null;
+    try { acct = JSON.parse(localStorage.getItem('pewe-acct') || 'null'); } catch (e) { /* ignore */ }
+    var slot = document.createElement('div');
+    slot.className = 'acct';
+    var escH = function (x) { return String(x || '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    if (acct && acct.name) {
+      slot.innerHTML = '<button type="button" class="acct-btn me" aria-haspopup="true" aria-expanded="false" title="' + escH(acct.name) + '">' +
+        '<span class="avatar">' + escH((acct.name[0] || '?').toUpperCase()) + '</span><span class="acct-name">' + escH(acct.name.split(' ')[0]) + '</span></button>';
+    } else slot.innerHTML = '<button type="button" class="acct-btn signin">Sign in</button>';
+    right.appendChild(slot);
+    if (acct && acct.teacher) {
+      var tt = document.createElement('a');
+      tt.className = 'site-tab teacher-tab';
+      tt.href = base + 'teacher/';
+      tt.textContent = 'Teacher';
+      if (here === base + 'teacher/') { tt.classList.add('active'); tt.setAttribute('aria-current', 'page'); }
+      nav.appendChild(tt);
+    }
     right.appendChild(sw);
     bar.appendChild(brand);
     bar.appendChild(ls); // its own place in the bar: beside the account button, or on its own row on phones
@@ -308,5 +337,11 @@
     window.__peweBar = bar;
     window.__peweBase = base;
     document.dispatchEvent(new CustomEvent('pewe-bar'));
-  });
+  }
+  if (document.body) buildBar();
+  else {
+    var waitBody = new MutationObserver(function () { if (document.body) { waitBody.disconnect(); buildBar(); } });
+    waitBody.observe(document.documentElement, { childList: true });
+    document.addEventListener('DOMContentLoaded', buildBar); // safety net
+  }
 })();

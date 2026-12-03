@@ -59,12 +59,17 @@ function paintEarly() {
 }
 if (api.enabled) {
   whenBar((bar) => {
-    slot = document.createElement('div');
-    slot.className = 'acct';
-    const sw = bar.querySelector('.theme-switch');
-    sw.parentNode.insertBefore(slot, sw);
+    slot = bar.querySelector('.acct'); // site.js already drew it from the same memory
+    if (!slot) {
+      slot = document.createElement('div');
+      slot.className = 'acct';
+      const sw = bar.querySelector('.theme-switch');
+      sw.parentNode.insertBefore(slot, sw);
+    }
     paintBar();
   });
+} else {
+  whenBar((bar) => { const s = bar.querySelector('.acct'); if (s) s.remove(); }); // accounts are switched off
 }
 
 if (!api.enabled) {

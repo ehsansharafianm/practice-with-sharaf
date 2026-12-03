@@ -949,3 +949,10 @@ a.feature:hover { transform: translateY(-2px); box-shadow: 0 1px 0 rgba(19,32,59
   .side-art-bot { display: none; }
 }
 @media print { .side-art { display: none; } }
+
+/* Language words filled in by site.js: shown from the first paint (site.js sets data-lang in <head>),
+   so the title row does not grow when the text arrives. */
+.L-badge:empty::before { content: "🇬🇧 English"; }
+:root[data-lang="es"] .L-badge:empty::before { content: "🇪🇸 Spanish"; }
+.L-name:empty::before { content: "English"; }
+:root[data-lang="es"] .L-name:empty::before { content: "Spanish"; }

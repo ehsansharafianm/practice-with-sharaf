@@ -1,0 +1,12 @@
+{
+  "name": "sharaf-language-lab-tests",
+  "private": true,
+  "description": "Browser checks for the site (headless Chrome). Run: npm ci && node run.mjs",
+  "type": "module",
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "dependencies": {
+    "puppeteer-core": "25.18.1"
+  }
+}
