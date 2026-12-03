@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="../style.css?v=20261202a">
+  <link rel="stylesheet" href="../style.css?v=20261202c">
   <script src="../site.js?v=20261201p"></script>
 </head>
 <body>
@@ -125,10 +125,8 @@
           <div class="wp-stats">
             <div class="wp-stat"><b id="gStreak">0</b><span>day streak</span></div>
             <div class="wp-stat"><b id="gTotal">0</b><span>words</span></div>
-            <div class="wp-stat wp-lvl"><b id="gLevel">Tourist</b><span id="gNext"></span></div>
           </div>
         </div>
-        <div class="wp-levelbar" aria-hidden="true"><i id="gLevelBar"></i></div>
 
         <div id="gMission" class="wp-mission">
           <span class="wp-mission-label">Today's mission <b id="gGoalText">0 / 5</b></span>
@@ -163,14 +161,14 @@
             <button id="mAdd" class="btn primary" type="button">Stamp it into my passport</button>
             <button id="mCancel" class="btn ghost" type="button">Cancel</button>
           </div>
-          <div id="mStamp" class="wp-stamp hidden" aria-hidden="true"><b>Added</b><span id="mStampPts">+5</span></div>
+          <div id="mStamp" class="wp-stamp hidden" aria-hidden="true"><b>Added</b></div>
         </div>
         <p id="mMsg" class="hint" aria-live="polite"></p>
 
         <div id="mDone" class="m-done hidden" aria-live="polite">
-          <p class="m-done-head"><span id="dHead">✓ Stamped</span> <b id="dWord"></b> <span id="dPts" class="wp-pts">+5</span></p>
+          <p class="m-done-head"><span id="dHead">✓ Stamped</span> <b id="dWord"></b></p>
           <div id="mChallenge" class="wp-challenge">
-            <p class="wp-ch-title">🎯 Bonus round: listen and spell it <span class="wp-pts">+5</span></p>
+            <p class="wp-ch-title">🎯 Bonus round: listen and spell it</p>
             <div class="wp-ch-row">
               <button id="chPlay" class="btn listen-btn small" type="button">▶ Play</button>
               <input id="chIn" type="text" maxlength="60" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Spell the word you hear" placeholder="Type what you hear">
@@ -269,7 +267,7 @@
   <script src="../spanish.js?v=20261120a"></script>
   <script src="../english.js?v=20261120a"></script>
   <script src="../shadow-core.js?v=20261122a"></script>
-  <script src="app.js?v=20261202b"></script>
+  <script src="app.js?v=20261202c"></script>
   <script type="module" src="../account.js?v=20261201b"></script>
 </body>
 </html>

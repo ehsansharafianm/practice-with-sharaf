@@ -615,7 +615,6 @@
     const missionDone = d.newWords === GOAL;
     // the stamp comes down on the ticket, then the word moves into the passport
     $('mAdd').disabled = true; $('mCancel').disabled = true;
-    $('mStampPts').textContent = `+${ADD_POINTS}`;
     show('mStamp');
     const stampMs = reduceMotion ? 250 : 900;
     setTimeout(() => {
@@ -625,7 +624,6 @@
       msg('');
       $('dHead').textContent = missionDone ? '🎉 Mission complete! Stamped' : '✓ Stamped';
       $('dWord').textContent = `“${es}”`;
-      $('dPts').textContent = `+${ADD_POINTS}`;
       $('dCard').innerHTML = cardHtml({ ...entry, topic: 'mine' });
       startChallenge(es);
       renderGame({ fresh: true });
@@ -636,10 +634,8 @@
   });
 
   // ---------- the game around adding words ----------
-  // Daily mission (GOAL new words), a streak of days with a new word, a level from the size of the library,
-  // a stamp for each word, and a bonus round: hear the new word and spell it.
+  // Daily mission (GOAL new words), a streak of days with a new word, a stamp for each word, and a bonus round: hear the new word and spell it.
   const GOAL = 5, ADD_POINTS = 5, BONUS_POINTS = 5;
-  const LEVELS = [[0, 'Tourist'], [10, 'Traveller'], [25, 'Explorer'], [50, 'Local'], [100, 'Native speaker']];
   const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   function streak() {
@@ -651,13 +647,8 @@
   }
   function renderGame({ fresh = false } = {}) {
     const total = db.mine.length, today = (db.days[todayKey()] || {}).newWords || 0;
-    let li = 0; LEVELS.forEach((l, i) => { if (total >= l[0]) li = i; });
-    const next = LEVELS[li + 1];
     $('gStreak').textContent = streak();
     $('gTotal').textContent = total;
-    $('gLevel').textContent = LEVELS[li][1];
-    $('gNext').textContent = next ? `${next[0] - total} to ${next[1]}` : 'top level';
-    $('gLevelBar').style.width = (next ? Math.round(((total - LEVELS[li][0]) / (next[0] - LEVELS[li][0])) * 100) : 100) + '%';
     $('gGoalText').textContent = today >= GOAL ? `${today} new words · done ✓` : `${today} / ${GOAL} new words`;
     $('gMission').classList.toggle('done', today >= GOAL);
     const todays = db.mine.filter((w) => w.added === todayKey()).slice(-GOAL);
@@ -694,7 +685,7 @@
       ch.done = true;
       const pts = ch.tries === 1 ? BONUS_POINTS : 2;
       const d = day(); d.score = (d.score || 0) + pts; save(); updateChip();
-      out.innerHTML = `✓ Perfect spelling! <b class="wp-pts">+${pts}</b>`;
+      out.innerHTML = '✓ Perfect spelling!';
       out.className = 'wp-ch-out right';
       $('mChallenge').classList.add('won');
       $('chIn').disabled = true; $('chCheck').disabled = true;

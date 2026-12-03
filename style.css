@@ -854,9 +854,6 @@ a.feature:hover { transform: translateY(-2px); box-shadow: 0 1px 0 rgba(19,32,59
 .wp-stat { display: grid; justify-items: center; min-width: 74px; padding: 8px 12px; border-radius: 12px; background: var(--bg); }
 .wp-stat b { font: 800 1.35rem/1.1 var(--f-body); font-variant-numeric: tabular-nums; }
 .wp-stat span { font: 500 .68rem var(--f-mono); color: var(--muted); letter-spacing: .04em; white-space: nowrap; }
-.wp-stat.wp-lvl b { font-size: 1rem; line-height: 1.5; color: var(--accent2); }
-.wp-levelbar { height: 6px; border-radius: 99px; background: var(--bg); overflow: hidden; margin-top: -4px; }
-.wp-levelbar i { display: block; height: 100%; width: 0; background: var(--accent2); border-radius: 99px; transition: width .6s ease; }
 
 /* today's mission: five stamp slots */
 .wp-mission { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 2px dashed var(--line); border-radius: 14px; }
@@ -893,11 +890,9 @@ a.feature:hover { transform: translateY(-2px); box-shadow: 0 1px 0 rgba(19,32,59
   display: grid; place-content: center; text-align: center; transform: rotate(-14deg); background: color-mix(in srgb, var(--card) 70%, transparent);
   animation: stamp-down .45s cubic-bezier(.2, 1.4, .4, 1) both; pointer-events: none; }
 .wp-stamp b { font: 800 1.5rem/1 var(--f-body); text-transform: uppercase; letter-spacing: .06em; }
-.wp-stamp span { font: 500 1rem var(--f-mono); margin-top: 4px; }
 @keyframes stamp-down { 0% { transform: scale(2.4) rotate(-40deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: scale(1) rotate(-14deg); opacity: 1; } }
 
 /* after adding: points and the bonus round */
-.wp-pts { display: inline-block; font: 500 .85rem var(--f-mono); color: var(--accent2); border: 1.5px solid currentColor; border-radius: 999px; padding: 0 8px; margin-left: 4px; vertical-align: 1px; }
 .m-done { border-color: var(--line); background: var(--card); }
 .wp-challenge { border: 2px dashed var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 8px; background: var(--bg); }
 .wp-challenge.won { border-style: solid; border-color: var(--good); background: var(--good-bg); }
@@ -931,6 +926,6 @@ a.feature:hover { transform: translateY(-2px); box-shadow: 0 1px 0 rgba(19,32,59
 }
 @media (prefers-reduced-motion: reduce) {
   .wp-slot.pop, .wp-ticket, .wp-stamp { animation: none; }
-  .wp-levelbar i, .wp-chip { transition: none; }
+  .wp-chip { transition: none; }
 }
 .wp #mMsg:empty { display: none; }
