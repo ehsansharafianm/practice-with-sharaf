@@ -842,3 +842,95 @@ a.feature:hover { transform: translateY(-2px); box-shadow: 0 1px 0 rgba(19,32,59
   .hero h1 { font-size: 1.8rem; }
   .pscore-num { font-size: 1.25rem; }
 }
+
+/* =====================================================================
+   Vocabulary · Add word as a game: the word passport
+   ===================================================================== */
+.wp { display: grid; gap: 14px; }
+.wp h2 { margin: 2px 0 0; font-size: 1.5rem; }
+.wp-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.wp-eyebrow { font: 500 .72rem var(--f-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent2); }
+.wp-stats { display: flex; gap: 8px; flex-wrap: wrap; }
+.wp-stat { display: grid; justify-items: center; min-width: 74px; padding: 8px 12px; border-radius: 12px; background: var(--bg); }
+.wp-stat b { font: 800 1.35rem/1.1 var(--f-body); font-variant-numeric: tabular-nums; }
+.wp-stat span { font: 500 .68rem var(--f-mono); color: var(--muted); letter-spacing: .04em; white-space: nowrap; }
+.wp-stat.wp-lvl b { font-size: 1rem; line-height: 1.5; color: var(--accent2); }
+.wp-levelbar { height: 6px; border-radius: 99px; background: var(--bg); overflow: hidden; margin-top: -4px; }
+.wp-levelbar i { display: block; height: 100%; width: 0; background: var(--accent2); border-radius: 99px; transition: width .6s ease; }
+
+/* today's mission: five stamp slots */
+.wp-mission { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 2px dashed var(--line); border-radius: 14px; }
+.wp-mission.done { border-style: solid; border-color: var(--good); background: var(--good-bg); }
+.wp-mission-label { font-weight: 600; }
+.wp-mission-label b { font: 500 .85rem var(--f-mono); color: var(--muted); margin-left: 6px; }
+.wp-mission.done .wp-mission-label b { color: var(--good); }
+.wp-slots { display: flex; gap: 8px; }
+.wp-slot { width: 48px; height: 48px; border-radius: 50%; border: 2px dashed var(--line); display: grid; place-items: center; overflow: hidden; }
+.wp-slot.on { border: 3px double var(--accent2); color: var(--accent2); transform: rotate(-10deg); background: var(--card); }
+.wp-slot.on span { font: 700 .62rem/1.05 var(--f-body); text-align: center; padding: 2px; max-width: 42px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wp-slot.pop { animation: slot-pop .55s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes slot-pop { from { transform: scale(2) rotate(-40deg); opacity: 0; } to { transform: scale(1) rotate(-10deg); opacity: 1; } }
+
+/* the big input */
+.wp-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch; margin: 0; }
+.wp-form label.wp-input { flex: 1 1 260px; margin: 0; }
+.wp-form #mEs { margin: 0; height: 100%; min-height: 54px; font-size: 1.3rem; font-weight: 600; padding: 12px 18px; border-radius: 999px; border: 2px solid var(--line); background: var(--bg); color: var(--text); width: 100%; }
+.wp-form #mEs:focus { outline: none; border-color: var(--text); background: var(--card); }
+.wp-go { display: flex; gap: 8px; flex-wrap: wrap; }
+.wp-go .btn { min-height: 54px; padding: 0 20px; }
+.wp-hint { margin: -4px 0 0; }
+.wp .accent-keys.left { margin: -4px 0 0; }
+
+/* the new word as a ticket */
+.wp-ticket { position: relative; max-width: none; background: var(--card); border: 1.5px solid var(--line); padding: 16px 18px 18px; box-shadow: var(--shadow); animation: ticket-in .35s ease-out; overflow: hidden; }
+@keyframes ticket-in { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
+.wp-ticket-top { display: flex; justify-content: space-between; gap: 10px; font: 500 .72rem var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding-bottom: 8px; border-bottom: 2px dashed var(--line); margin-bottom: 6px; }
+.wp-ticket-top .w-state { letter-spacing: .02em; text-transform: none; }
+.wp-word { font-size: 2.2rem; font-weight: 800; line-height: 1.15; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.wp-ticket .w-ipa { font-size: 1.1rem; }
+.wp-ticket-acts { margin-top: 6px; }
+.wp-stamp { position: absolute; right: 22px; top: 26px; width: 132px; height: 132px; border-radius: 50%; border: 5px double var(--accent2); color: var(--accent2);
+  display: grid; place-content: center; text-align: center; transform: rotate(-14deg); background: color-mix(in srgb, var(--card) 70%, transparent);
+  animation: stamp-down .45s cubic-bezier(.2, 1.4, .4, 1) both; pointer-events: none; }
+.wp-stamp b { font: 800 1.5rem/1 var(--f-body); text-transform: uppercase; letter-spacing: .06em; }
+.wp-stamp span { font: 500 1rem var(--f-mono); margin-top: 4px; }
+@keyframes stamp-down { 0% { transform: scale(2.4) rotate(-40deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: scale(1) rotate(-14deg); opacity: 1; } }
+
+/* after adding: points and the bonus round */
+.wp-pts { display: inline-block; font: 500 .85rem var(--f-mono); color: var(--accent2); border: 1.5px solid currentColor; border-radius: 999px; padding: 0 8px; margin-left: 4px; vertical-align: 1px; }
+.m-done { border-color: var(--line); background: var(--card); }
+.wp-challenge { border: 2px dashed var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 8px; background: var(--bg); }
+.wp-challenge.won { border-style: solid; border-color: var(--good); background: var(--good-bg); }
+.wp-ch-title { margin: 0; font-weight: 700; }
+.wp-ch-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.wp-ch-row input { flex: 1 1 180px; min-width: 0; padding: 9px 14px; font: inherit; font-size: 1.05rem; border: 2px solid var(--line); border-radius: 999px; background: var(--card); color: var(--text); }
+.wp-ch-row input:focus { outline: none; border-color: var(--text); }
+.wp-ch-out { margin: 0; font-size: .95rem; min-height: 1.3em; }
+.wp-ch-out.right { color: var(--good); font-weight: 600; }
+.wp-ch-out.wrong { color: var(--bad); }
+
+/* recent stamps */
+.wp-recent { display: grid; gap: 8px; border-top: 2px dashed var(--line); padding-top: 12px; }
+.wp-recent-label { font: 500 .72rem var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.wp-recent-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.wp-chip { font: 600 .92rem var(--f-body); padding: 6px 12px; border-radius: 8px; border: 1.5px solid var(--accent2); color: var(--accent2); background: var(--card); cursor: pointer; transform: rotate(var(--tilt, 0deg)); transition: transform .15s; }
+.wp-chip:hover { transform: rotate(0) scale(1.06); }
+.wp-chip:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+@media (max-width: 600px) {
+  .wp h2 { font-size: 1.3rem; }
+  .wp-stats { width: 100%; }
+  .wp-stat { flex: 1; min-width: 0; }
+  .wp-slots { width: 100%; justify-content: space-between; }
+  .wp-slot { width: 44px; height: 44px; }
+  .wp-go { width: 100%; }
+  .wp-go .btn { flex: 1; }
+  .wp-word { font-size: 1.8rem; }
+  .wp-stamp { width: 104px; height: 104px; right: 12px; top: 18px; }
+  .wp-stamp b { font-size: 1.15rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wp-slot.pop, .wp-ticket, .wp-stamp { animation: none; }
+  .wp-levelbar i, .wp-chip { transition: none; }
+}
+.wp #mMsg:empty { display: none; }

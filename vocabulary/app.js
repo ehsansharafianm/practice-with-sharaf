@@ -420,7 +420,7 @@
   // Words on this page for the language being practised
   $('mLabel').textContent = `${L.name} word or phrase`;
   $('mMeanLabel').textContent = ES ? 'English meaning' : 'Meaning';
-  $('mHint').innerHTML = `Type or say a word. The spelling is checked for you.`;
+  $('mHint').innerHTML = `Type or say a word. The spelling is checked for you, then it gets a stamp in your passport.`;
   $('lHint').innerHTML = `The <span class="stress-key">BIG</span> syllable is stressed.`;
 
   // Adding a word: check the spelling (LanguageTool), offer the closest words, then a preview
@@ -609,22 +609,113 @@
     db.mine.push(entry);
     topic = 'mine'; topicPicked = false; // Learn opens on My library
     ['cTopic', 'qTopic'].forEach((id) => { delete $(id).dataset.picked; });
-    day().newWords++;
+    const d = day();
+    d.newWords++; d.score = (d.score || 0) + ADD_POINTS;
     save(); updateChip();
-    resetAdd();
-    $('mEs').value = '';
-    msg('');
-    $('dWord').textContent = `“${es}”`;
-    $('dCard').innerHTML = cardHtml({ ...entry, topic: 'mine' });
-    show('mDone');
-    $('mDone').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    $('dCards').focus();
+    const missionDone = d.newWords === GOAL;
+    // the stamp comes down on the ticket, then the word moves into the passport
+    $('mAdd').disabled = true; $('mCancel').disabled = true;
+    $('mStampPts').textContent = `+${ADD_POINTS}`;
+    show('mStamp');
+    const stampMs = reduceMotion ? 250 : 900;
+    setTimeout(() => {
+      hide('mStamp'); $('mAdd').disabled = false; $('mCancel').disabled = false;
+      resetAdd();
+      $('mEs').value = '';
+      msg('');
+      $('dHead').textContent = missionDone ? '🎉 Mission complete! Stamped' : '✓ Stamped';
+      $('dWord').textContent = `“${es}”`;
+      $('dPts').textContent = `+${ADD_POINTS}`;
+      $('dCard').innerHTML = cardHtml({ ...entry, topic: 'mine' });
+      startChallenge(es);
+      renderGame({ fresh: true });
+      show('mDone');
+      $('mDone').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+      $('chIn').focus();
+    }, stampMs);
+  });
+
+  // ---------- the game around adding words ----------
+  // Daily mission (GOAL new words), a streak of days with a new word, a level from the size of the library,
+  // a stamp for each word, and a bonus round: hear the new word and spell it.
+  const GOAL = 5, ADD_POINTS = 5, BONUS_POINTS = 5;
+  const LEVELS = [[0, 'Tourist'], [10, 'Traveller'], [25, 'Explorer'], [50, 'Local'], [100, 'Native speaker']];
+  const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const dateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  function streak() {
+    const d = new Date();
+    if (!((db.days[dateKey(d)] || {}).newWords > 0)) d.setDate(d.getDate() - 1); // today is still open
+    let n = 0;
+    while ((db.days[dateKey(d)] || {}).newWords > 0) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  function renderGame({ fresh = false } = {}) {
+    const total = db.mine.length, today = (db.days[todayKey()] || {}).newWords || 0;
+    let li = 0; LEVELS.forEach((l, i) => { if (total >= l[0]) li = i; });
+    const next = LEVELS[li + 1];
+    $('gStreak').textContent = streak();
+    $('gTotal').textContent = total;
+    $('gLevel').textContent = LEVELS[li][1];
+    $('gNext').textContent = next ? `${next[0] - total} to ${next[1]}` : 'top level';
+    $('gLevelBar').style.width = (next ? Math.round(((total - LEVELS[li][0]) / (next[0] - LEVELS[li][0])) * 100) : 100) + '%';
+    $('gGoalText').textContent = today >= GOAL ? `${today} new words · done ✓` : `${today} / ${GOAL} new words`;
+    $('gMission').classList.toggle('done', today >= GOAL);
+    const todays = db.mine.filter((w) => w.added === todayKey()).slice(-GOAL);
+    $('gSlots').innerHTML = Array.from({ length: GOAL }, (_, i) => {
+      const w = todays[i];
+      const isNew = fresh && w && i === Math.min(today, GOAL) - 1;
+      return w ? `<span class="wp-slot on${isNew ? ' pop' : ''}" title="${esc(w.es)}"><span lang="${L.code}">${esc(w.es)}</span></span>` : '<span class="wp-slot"></span>';
+    }).join('');
+    const recent = db.mine.slice(-8).reverse();
+    $('gRecent').innerHTML = recent.length
+      ? recent.map((w, i) => `<button type="button" class="wp-chip" data-say="${esc(w.es)}" style="--tilt:${(i % 3 - 1) * 3}deg" title="Listen: ${esc(w.en)}" lang="${L.code}">${esc(w.es)}</button>`).join('')
+      : '<span class="muted">Your first stamp will appear here.</span>';
+  }
+  $('gRecent').addEventListener('click', (e) => { const b = e.target.closest('[data-say]'); if (b) say(b.dataset.say); });
+
+  // Bonus round: listen to the new word and spell it.
+  let ch = null; // { word, tries, done }
+  function startChallenge(word) {
+    ch = { word, tries: 0, done: false };
+    $('chIn').value = ''; $('chIn').disabled = false; $('chCheck').disabled = false;
+    $('chOut').textContent = 'Press ▶ Play, then type the word you hear.';
+    $('chOut').className = 'wp-ch-out';
+    $('mChallenge').classList.remove('won');
+  }
+  $('chPlay').addEventListener('click', () => { if (ch) say(ch.word, ch.tries > 0); });
+  $('chIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('chCheck').click(); } });
+  $('chCheck').addEventListener('click', () => {
+    if (!ch || ch.done) return;
+    const got = clean($('chIn').value);
+    if (!got) { $('chOut').textContent = 'Type the word first.'; return; }
+    ch.tries++;
+    const out = $('chOut');
+    if (plain(got) === plain(ch.word)) {
+      ch.done = true;
+      const pts = ch.tries === 1 ? BONUS_POINTS : 2;
+      const d = day(); d.score = (d.score || 0) + pts; save(); updateChip();
+      out.innerHTML = `✓ Perfect spelling! <b class="wp-pts">+${pts}</b>`;
+      out.className = 'wp-ch-out right';
+      $('mChallenge').classList.add('won');
+      $('chIn').disabled = true; $('chCheck').disabled = true;
+      $('dMore').focus();
+    } else if (ch.tries < 3) {
+      out.innerHTML = `Not quite. Listen again${ch.tries > 1 ? ', slowly' : ''} and try once more. <span class="muted">(${3 - ch.tries} left)</span>`;
+      out.className = 'wp-ch-out wrong';
+      say(ch.word, true);
+      $('chIn').select();
+    } else {
+      ch.done = true;
+      out.innerHTML = `It's spelled <b lang="${L.code}">${esc(ch.word)}</b>. You'll see it again in Flashcards.`;
+      out.className = 'wp-ch-out wrong';
+      $('chIn').disabled = true; $('chCheck').disabled = true;
+    }
   });
   $('dCard').addEventListener('click', onCards);
   $('dCards').addEventListener('click', () => practiseLibrary('cards'));
   $('dQuiz').addEventListener('click', () => practiseLibrary('quiz'));
   $('dLib').addEventListener('click', () => showTab('library'));
-  $('dMore').addEventListener('click', () => { hide('mDone'); $('mEs').focus(); });
+  $('dMore').addEventListener('click', () => { hide('mDone'); ch = null; $('mEs').focus(); });
   $('mCancel').addEventListener('click', () => { resetAdd(); msg(''); $('mEs').focus(); });
   // Spanish letters for an English keyboard
   if (ES) {
@@ -640,7 +731,7 @@
       inp.setSelectionRange(a + 1, a + 1); inp.focus();
       inp.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    inp.insertAdjacentElement('afterend', bar);
+    $('mForm').insertAdjacentElement('afterend', bar); // under the word box and its buttons
   }
 
   // ---------- ⭐ Favorite sentences ----------
@@ -914,7 +1005,7 @@
   $('sBack').addEventListener('click', () => { hide('sDone', 'sRun'); show('sAddCard', 'sListCard'); renderSents(); });
 
   // ---------- tabs ----------
-  let curTab = 'learn';
+  let curTab = 'mine';
   function showTab(name) {
     curTab = name;
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
@@ -924,6 +1015,7 @@
     if (name === 'cards') fillTopicSelect($('cTopic'));
     if (name === 'quiz') fillTopicSelect($('qTopic'));
     if (name === 'library') renderMine();
+    if (name === 'mine') renderGame();
     if (name === 'sents') { if (!$('sRun').classList.contains('hidden') || !$('sDone').classList.contains('hidden')) { /* keep the review */ } else renderSents(); }
   }
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
