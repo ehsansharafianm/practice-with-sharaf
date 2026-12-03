@@ -267,7 +267,12 @@ td .n { color: var(--muted); font-size: .85rem; }
 .hero { padding: 28px 0 24px; }
 .hero h1 { margin: 0 0 6px; font-size: 2rem; }
 .hero p { margin: 0; color: var(--muted); font-size: 1.05rem; }
-.features { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 560px) { .features { grid-template-columns: minmax(0, 1fr); } }
+.hero .hero-line { color: var(--text); font-size: 1.15rem; max-width: 34em; }
+.hero .lang-q { margin-top: 18px; color: var(--muted); }
+.hero-go { display: inline-block; margin-top: 18px; text-decoration: none; padding: 11px 24px; font-size: 1.05rem; }
+:root[data-lang-chosen] .first-pick { display: none; }
 .feature {
   display: block; text-decoration: none; color: var(--text);
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px;

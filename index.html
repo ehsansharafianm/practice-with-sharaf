@@ -4,22 +4,40 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sharaf Language Lab</title>
-  <meta name="description" content="Practise English or Spanish: shadow YouTube videos, pronunciation and dictation — Sharaf Language Lab">
+  <meta name="description" content="Listen, repeat and remember. Free English and Spanish practice in your browser: shadow YouTube videos, pronunciation, your own words and dictation.">
+  <link rel="canonical" href="https://ehsansharafianm.github.io/sharaf-language-lab/">
+  <meta name="theme-color" content="#e9eef4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1424" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Sharaf Language Lab">
+  <meta property="og:title" content="Sharaf Language Lab">
+  <meta property="og:description" content="Listen, repeat and remember. Free English and Spanish practice in your browser: shadow YouTube videos, pronunciation, your own words and dictation.">
+  <meta property="og:url" content="https://ehsansharafianm.github.io/sharaf-language-lab/">
+  <meta property="og:image" content="https://ehsansharafianm.github.io/sharaf-language-lab/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Sharaf Language Lab: listen, repeat and remember. English, Español, free.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.svg?v=20261201a" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="style.css?v=20261204a">
-  <script src="site.js?v=20261204a"></script>
+  <link rel="stylesheet" href="style.css?v=20261204b">
+  <script src="site.js?v=20261204b"></script>
 </head>
 <body>
   <header class="hero">
     <h1>Sharaf Language Lab</h1>
-    <p>Choose your language:</p>
-    <div class="lang-pick" role="group" aria-label="Language to practise">
-      <button type="button" class="lang-card" data-set-lang="en"><span class="lc-flag" aria-hidden="true">🇬🇧</span><span><b>English</b><small>American English</small></span></button>
-      <button type="button" class="lang-card" data-set-lang="es"><span class="lc-flag" aria-hidden="true">🇪🇸</span><span><b>Español</b><small>Spanish from Spain</small></span></button>
+    <p class="hero-line">Listen, repeat and remember. Free English and Spanish practice in your browser.</p>
+    <!-- Shown only until the visitor picks a language (then the switch in the top bar is enough). -->
+    <div class="first-pick">
+      <p class="lang-q">Choose your language:</p>
+      <div class="lang-pick" role="group" aria-label="Language to practise">
+        <button type="button" class="lang-card" data-set-lang="en"><span class="lc-flag" aria-hidden="true">🇬🇧</span><span><b>English</b><small>American English</small></span></button>
+        <button type="button" class="lang-card" data-set-lang="es"><span class="lc-flag" aria-hidden="true">🇪🇸</span><span><b>Español</b><small>Spanish from Spain</small></span></button>
+      </div>
     </div>
+    <a class="btn primary hero-go" href="vocabulary/">Start practising</a>
   </header>
 
   <main class="features">

@@ -27,9 +27,12 @@
           voiceRe: /^es[-_]ES/i, anyVoiceRe: /^es\b/i }
   };
   var lang = 'en';
-  try { lang = localStorage.getItem(LANG_KEY) || 'en'; } catch (e) { /* ignore */ }
+  var chosen = false;
+  try { chosen = !!localStorage.getItem(LANG_KEY); lang = localStorage.getItem(LANG_KEY) || 'en'; } catch (e) { /* ignore */ }
   var asked = (location.search.match(/[?&]lang=(en|es)\b/) || [])[1];
-  if (asked) { lang = asked; try { localStorage.setItem(LANG_KEY, lang); } catch (e) { /* ignore */ } }
+  if (asked) { chosen = true; lang = asked; try { localStorage.setItem(LANG_KEY, lang); } catch (e) { /* ignore */ } }
+  // The home page shows the big language choice only to visitors who have not picked one yet.
+  if (chosen) root.setAttribute('data-lang-chosen', '');
   if (!LANGS[lang]) lang = 'en';
   window.PEWE_LANG = lang;
   window.PEWE_L = LANGS[lang];
@@ -57,6 +60,7 @@
     var code = b.getAttribute('data-set-lang');
     if (!LANGS[code]) return;
     try { localStorage.setItem(LANG_KEY, code); } catch (err) { /* ignore */ }
+    root.setAttribute('data-lang-chosen', '');
     if (code !== lang) location.reload();
   });
 
