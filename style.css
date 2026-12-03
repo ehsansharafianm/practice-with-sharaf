@@ -967,3 +967,13 @@ a.feature:hover { transform: translateY(-2px); box-shadow: 0 1px 0 rgba(19,32,59
 :root[data-lang="es"] .L-badge:empty::before { content: "🇪🇸 Spanish"; }
 .L-name:empty::before { content: "English"; }
 :root[data-lang="es"] .L-name:empty::before { content: "Spanish"; }
+
+/* Shadowing · fix the timing of one sentence */
+.v-fix { margin: 10px auto 0; max-width: 560px; border: 1px dashed var(--line); border-radius: 12px; padding: 6px 12px; }
+.v-fix summary { cursor: pointer; color: var(--muted); font-size: .9rem; padding: 4px 0; }
+.v-fix summary:focus-visible { outline: 3px solid var(--accent2); outline-offset: 2px; border-radius: 6px; }
+.v-fix[open] summary { color: var(--text); }
+.v-fix-rows { display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: center; margin: 6px 0 2px; }
+.v-fix-row { display: flex; align-items: center; gap: 6px; }
+.v-fix-lbl { font-family: var(--f-mono); font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.v-fix-note { text-align: center; margin: 6px 0 2px; font-family: var(--f-mono); font-size: .8rem; font-variant-numeric: tabular-nums; }

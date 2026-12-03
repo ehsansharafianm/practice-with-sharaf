@@ -4,11 +4,16 @@
  *   GET /captions?v=<YouTube link or video id>&lang=en|es   (default en)
  *   optional &from=<seconds>&to=<seconds>: only the captions in this part of the video (for long videos)
  * Answer (JSON):
- *   { id, title, lang, auto, duration, total, from, to, words: [{ t, d, w }] }
+ *   { id, title, lang, auto, timing, matched, duration, total, from, to, words: [{ t, d, w }] }
  *     t = start (seconds), d = length (seconds), w = text; duration = video length (seconds); total = all caption pieces
+ *     timing = "speech": one piece per word, timed from the speech (see below); "line": one piece per caption line
+ *     matched = share of words that got their time straight from the speech (0..1)
  *   or { error: "no-captions" | "not-found" | "blocked" | "bad-link" | "failed", message }
  *
  * Captions in the asked language only (English or Spanish). Captions written by people are preferred over automatic ones.
+ * People-made captions have the right words and punctuation but only a start time per line; YouTube's automatic
+ * captions know when each word is spoken. When a video has both, each word of the people-made captions gets the time
+ * of the same word in the automatic captions, so sentences start and end where they are really said.
  * This uses YouTube's own (unofficial) player address, the same one the YouTube Android app uses,
  * so it can stop working if YouTube changes it. The website then falls back to pasting the transcript.
  */
@@ -54,7 +59,7 @@ export default {
 
     // Same video again within a day (any part of it): the full captions come from Cloudflare's cache.
     const cache = caches.default;
-    const cacheKey = new Request(`https://captions.cache/v2/${lang}/${id}`);
+    const cacheKey = new Request(`https://captions.cache/v3/${lang}/${id}`);
     const hit = await cache.match(cacheKey);
     if (hit) return json(part(await hit.json()), 200, { 'X-Cache': 'hit' });
 
@@ -112,31 +117,130 @@ async function getCaptions(id, lang = 'en') {
   // people-made captions first, then automatic ones; en-US / es-ES before other kinds of the language
   const score = (t) => (t.kind === 'asr' ? 0 : 10) + (L.best.test(t.languageCode) ? 2 : 0);
   const track = en.sort((a, b) => score(b) - score(a))[0];
-  const base = track.baseUrl.replace(/&fmt=[^&]*/g, '');
-  const get = async (fmt) => {
-    const res = await fetch(base + (fmt ? '&fmt=' + fmt : ''), { headers: { 'User-Agent': BROWSER_UA, 'Accept-Language': 'en-US,en;q=0.9' } });
-    return res.ok ? (await res.text()).trim() : '';
-  };
-  // json3 first; YouTube sometimes sends it empty, so then try again and fall back to the srv3 (XML) format
-  let words = [];
-  let text = await get('json3');
-  if (!text) text = await get('json3');
-  if (text) words = wordsFromJson3(JSON.parse(text));
-  else {
-    const xml = (await get('srv3')) || (await get(''));
-    if (!xml) return { error: 'blocked', message: 'YouTube did not send the captions right now. Please paste the transcript instead.' };
-    words = wordsFromXml(xml);
-  }
+  let words = await trackWords(track);
+  if (!words) return { error: 'blocked', message: 'YouTube did not send the captions right now. Please paste the transcript instead.' };
   if (!words.length) return { error: 'no-captions', message: 'The captions of this video are empty.' };
+  // Word times from the speech: from the automatic captions of the same language, when there are some.
+  let timing = 'line', matched = 0;
+  const asr = track.kind === 'asr' ? track : en.filter((t) => t.kind === 'asr').sort((a, b) => score(b) - score(a))[0];
+  if (asr) {
+    const spoken = track === asr ? words : await trackWords(asr).catch(() => null);
+    if (spoken && spoken.length) {
+      const timed = track === asr ? spokenWords(spoken).map((x) => ({ t: x.t, w: x.w, from: true })) : timeWords(lineWords(words), spokenWords(spoken));
+      if (timed.length) {
+        matched = round(timed.filter((x) => x.from).length / timed.length);
+        if (track === asr || matched >= 0.3) { words = withLengths(timed); timing = 'speech'; }
+      }
+    }
+  }
   return {
     id,
     title: ((p.videoDetails || {}).title) || '',
     duration: +((p.videoDetails || {}).lengthSeconds || 0) || (words.length ? Math.ceil(words[words.length - 1].t + words[words.length - 1].d) : 0),
     lang: track.languageCode,
     auto: track.kind === 'asr',
+    timing,
+    matched,
     words
   };
 }
+
+// One caption track -> pieces [{t, d, w}]; null when YouTube sent nothing.
+async function trackWords(track) {
+  const base = track.baseUrl.replace(/&fmt=[^&]*/g, '');
+  const get = async (fmt) => {
+    const res = await fetch(base + (fmt ? '&fmt=' + fmt : ''), { headers: { 'User-Agent': BROWSER_UA, 'Accept-Language': 'en-US,en;q=0.9' } });
+    return res.ok ? (await res.text()).trim() : '';
+  };
+  // json3 first; YouTube sometimes sends it empty, so then try again and fall back to the srv3 (XML) format
+  let text = await get('json3');
+  if (!text) text = await get('json3');
+  if (text) return wordsFromJson3(JSON.parse(text));
+  const xml = (await get('srv3')) || (await get(''));
+  return xml ? wordsFromXml(xml) : null;
+}
+
+// ---- word times from the speech ----
+// A word for comparing: small letters, no accents or punctuation ("Está," -> "esta").
+const norm = (w) => String(w).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9']/g, '');
+// About how long saying a word takes (seconds). Only used as an upper limit: a word "lasts" until the next one
+// starts, unless that is much later (a pause), so pauses show up as gaps between words.
+const sayTime = (w) => Math.min(1.2, Math.max(0.22, 0.065 * norm(w).length + 0.12));
+// Sounds and notes that are not speech: [Music], (Laughter), ♪, >> speaker marks, a leading "- ".
+const clean = (txt) => String(txt).replace(/\[[^\]]*\]|\([^)]*\)|♪|>>+/g, ' ').replace(/^\s*-\s+/, '').replace(/\s+/g, ' ').trim();
+
+// Automatic captions -> the spoken words in order: [{t, w, n}] (one start time per word).
+function spokenWords(pieces) {
+  const out = [];
+  pieces.forEach((p) => clean(p.w).split(' ').forEach((w, i, all) => {
+    const n = norm(w);
+    if (n) out.push({ t: p.t + ((p.d || 0) * i) / all.length, w, n });
+  }));
+  return out.sort((a, b) => a.t - b.t);
+}
+// People-made caption lines -> words with a first guess of their time: each line's time shared by word length.
+function lineWords(pieces) {
+  const out = [];
+  pieces.forEach((p, k) => {
+    const ws = clean(p.w).split(' ').filter(Boolean);
+    if (!ws.length) return;
+    const next = pieces[k + 1];
+    const end = Math.min(p.t + (p.d || 2), next && next.t > p.t ? next.t : Infinity);
+    const weight = ws.map((w) => norm(w).length + 1), sum = weight.reduce((a, b) => a + b, 0);
+    let at = 0;
+    ws.forEach((w, i) => { out.push({ t: p.t + ((end - p.t) * at) / sum, w, n: norm(w) }); at += weight[i]; });
+  });
+  return out;
+}
+// Give each people-made word the time of the same word in the speech. Words are matched in order, near their
+// guessed time; short common words ("the", "a", "de") must also have the next word match, so they do not latch
+// onto the wrong place. Words with no match get a time between the matched words around them.
+function timeWords(H, A) {
+  const at = new Array(H.length).fill(null);
+  // shift = how far the speech is from the guessed times, learned from the last match. Until the first match
+  // anything within 8 s is accepted; after that only words near where they are expected (± 2.5 s), so a word the
+  // automatic captions missed does not latch onto the same word said a little later.
+  let j = 0, last = -Infinity, shift = 0, found = false;
+  H.forEach((h, i) => {
+    if (!h.n) return;
+    const want = h.t + shift, win = found ? 2.5 : 8;
+    while (j < A.length && A[j].t < want - win) j++;
+    for (let k = j; k < Math.min(A.length, j + 30); k++) {
+      const a = A[k];
+      if (a.t > want + win) break;
+      if (a.n !== h.n || a.t <= last) continue;
+      if (h.n.length <= 3 && H[i + 1] && A[k + 1] && H[i + 1].n && H[i + 1].n !== A[k + 1].n) continue;
+      at[i] = a.t; last = a.t; j = k + 1; shift = a.t - h.t; found = true; break;
+    }
+  });
+  const anchors = at.map((t, i) => (t === null ? -1 : i)).filter((i) => i >= 0);
+  if (!anchors.length) return [];
+  return H.map((h, i) => {
+    if (at[i] !== null) return { t: round(at[i]), w: h.w, from: true };
+    // the matched words just before and after this one
+    let lo = -1, hi = -1;
+    for (const a of anchors) { if (a < i) lo = a; else { hi = a; break; } }
+    // Keep the word's distance from the nearest matched word of its own sentence (spreading it evenly
+    // between two matches would put it in the middle of a pause). A sentence's first word goes with the words after it.
+    const opens = i === 0 || /[.?!]["'”’)]*$/.test(H[i - 1].w);
+    const useHi = hi >= 0 && (lo < 0 || opens || hi - i < i - lo);
+    // distance = about how long the words in between take to say
+    const a = useHi ? hi : lo;
+    let t = at[a] + (h.t - H[a].t);
+    if (lo >= 0) t = Math.max(t, at[lo] + 0.05);
+    if (hi >= 0) t = Math.min(t, at[hi] - 0.05);
+    return { t: round(Math.max(0, t)), w: h.w, from: false };
+  });
+}
+// Words with times -> pieces [{t, d, w}]: a word lasts until the next one, or about as long as saying it takes.
+function withLengths(ws) {
+  return ws.map((x, i) => {
+    const next = ws[i + 1];
+    const gap = next ? next.t - x.t : Infinity;
+    return { t: x.t, d: round(Math.max(0.05, Math.min(gap, sayTime(x.w)))), w: x.w };
+  });
+}
+export const __test = { timeWords, lineWords, spokenWords, withLengths, norm };
 
 // json3: events with segs. Automatic captions give one seg per word with its own time (tOffsetMs);
 // people-made captions give one seg per line. Either way, return small pieces with start times.

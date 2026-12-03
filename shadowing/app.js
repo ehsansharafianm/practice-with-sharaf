@@ -872,9 +872,11 @@
   }
   const mmss = (t) => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 
-  // Caption pieces [{t, d, w}] -> sentences [{text, start, end}].
-  // Each piece is cut into words with an estimated time. With punctuation (captions written by people)
-  // sentences end at . ? !; automatic captions have none, so pauses in the speech end the sentence.
+  // Caption pieces [{t, d, w}] -> sentences [{text, start, end, k}].
+  // Each piece is cut into words with an estimated time (from the caption helper, usually one piece per word,
+  // timed from the speech). With punctuation (captions written by people) sentences end at . ? !;
+  // automatic captions have none, so pauses in the speech end the sentence.
+  // k = the sentence's first word time in tenths of a second: a fixed name for it, used by timing fixes.
   function buildSentences(pieces) {
     const words = [];
     pieces.forEach((p, k) => {
@@ -904,8 +906,13 @@
       let text = b.map((x) => x.w).join(' ');
       if (!ES) text = text.replace(/\bi\b/g, 'I').replace(/\bi'(m|ll|ve|d)\b/gi, "I'$1");
       text = punctuated ? text[0].toUpperCase() + text.slice(1) : tidy(text.replace(/[,;:]+$/, ""));
-      const nextStart = merged[k + 1] ? merged[k + 1][0].t : Infinity;
-      return { text, start: Math.max(0, b[0].t - 0.2), end: Math.min(b[b.length - 1].e + 0.35, nextStart + 0.1) };
+      // Start a moment before the first word, but not before the last word of the sentence before has ended;
+      // end a moment after the last word, but before the next sentence's first word.
+      const prev = merged[k - 1], nextStart = merged[k + 1] ? merged[k + 1][0].t : Infinity;
+      const first = b[0].t, lastEnd = b[b.length - 1].e, prevEnd = prev ? prev[prev.length - 1].e : -Infinity;
+      const start = Math.max(0, Math.min(first - 0.05, Math.max(first - 0.25, prevEnd + 0.02)));
+      const end = Math.max(lastEnd, Math.min(lastEnd + 0.5, nextStart - 0.05));
+      return { text, start, end, k: Math.round(first * 10) };
     }).filter((s) => wordsOf(s.text).length >= 2);
   }
 
@@ -1012,17 +1019,25 @@
       if (audioEl) audioEl.pause();
       const rate = $('vSlow').checked ? 0.75 : 1;
       yt.setPlaybackRate(rate);
+      // After a jump YouTube sometimes starts a little before the asked time: the sound is off from the jump until
+      // the sentence begins, so the end of the sentence before is never heard. (A video the learner muted stays muted.)
+      let hush = false;
+      const userMuted = (() => { try { return !!(yt.isMuted && yt.isMuted()); } catch (e) { return false; } })();
+      const sound = (on) => { if (userMuted || hush === !on) return; try { if (on) yt.unMute(); else yt.mute(); } catch (e) { /* ignore */ } hush = !on; };
+      const done = (v) => { sound(true); resolve(v); };
+      sound(false);
       yt.seekTo(from, true); yt.playVideo();
       const startBy = Date.now() + 12000, endBy = (to - from) / rate * 1000 + 4000;
       let started = 0;
       const tick = setInterval(() => {
-        if (!isRun(run)) { clearInterval(tick); return resolve(false); } // a newer action owns the player now
+        if (!isRun(run)) { clearInterval(tick); return done(false); } // a newer action owns the player now
         const t = yt.getCurrentTime(), st = yt.getPlayerState();
+        if (st === 1 && t < from - 0.08 && t > from - 3) sound(false); else if (t >= from - 0.08) sound(true);
         if (!started) {
           // Right after a jump the player can still report the old time, so only count it as started
           // once it is really playing inside this sentence.
           if (st === 1 && t >= from - 1.5 && t < to) started = Date.now();
-          else if (Date.now() > startBy) { clearInterval(tick); pausePlayer(); resolve(false); }
+          else if (Date.now() > startBy) { clearInterval(tick); pausePlayer(); done(false); }
           return;
         }
         if (t >= to - 0.12 || st === 0 || st === 2 || Date.now() - started > endBy) { // stop a moment early: pausing takes a little time
@@ -1030,7 +1045,7 @@
           // wait until the player has really stopped, so the recording never hears the video
           const until = Date.now() + 800;
           const settle = setInterval(() => {
-            if (!isRun(run) || yt.getPlayerState() !== 1 || Date.now() > until) { clearInterval(settle); resolve(isRun(run)); }
+            if (!isRun(run) || yt.getPlayerState() !== 1 || Date.now() > until) { clearInterval(settle); done(isRun(run)); }
           }, 20);
         }
       }, 40);
@@ -1445,7 +1460,7 @@
     const custom = fromIn != null || toIn != null;
     const at = custom ? null : linkStart(link); // a time in the link opens the part with that moment
     const known = videoById(id);
-    if (known && !custom && at == null) { $('vLink').value = ''; return startVideo(known); }
+    if (known && !custom && at == null) { $('vLink').value = ''; return openSaved(known); }
     if (!CAPTIONS_API) { $('vPasteBox').open = true; return vMsg('Finding the captions by link is not switched on yet. Please paste the transcript below.'); }
     if ($('vLoad').disabled) return; // already processing
     vMsg(''); clearError(); setLoading(true); loadBusy.start(0, custom ? `Only ${fmtTime(fromIn || 0)}–${toIn != null ? fmtTime(toIn) : 'the end'}. ` : '');
@@ -1456,7 +1471,8 @@
     if (first.error) return captionError(first);
     const duration = first.duration || 0;
     if (span.from >= duration && duration) return vMsg(`This video is only ${fmtTime(duration)} long. Please choose an earlier start time.`);
-    const base = { id, title: first.title, auto: first.auto, duration, span, parts: {}, added: known && known.added, rounds: 1, bestAvg: null };
+    const fixes = (known && known.fixes) || {};
+    const base = { id, title: first.title, auto: first.auto, duration, span, parts: {}, added: known && known.added, rounds: 1, bestAvg: null, tv: TIMING_V, fixes };
     const parts = partsOf(base);
     let k = 0;
     if (at != null) { const j = parts.findIndex((p) => at >= p.from && at < p.to); k = j < 0 ? 0 : j; }
@@ -1468,7 +1484,7 @@
     }
     loadBusy.step(1, parts.length > 1 ? `${fmtTime(duration)} long: practise it in ${parts.length} parts of 10 minutes. ` : '');
     await new Promise((res) => setTimeout(res, 30)); // let the step show
-    const sents = sentsOfPart(words, p);
+    const sents = applyFixes(sentsOfPart(words, p), fixes);
     loadBusy.step(2, `${sents.length} sentences found. `);
     $('vLink').value = ''; $('vFrom').value = ''; $('vTo').value = '';
     await startVideo({ ...base, part: k, sents });
@@ -1487,10 +1503,10 @@
     const known = videoById(id);
     startVideo({ id, title: known ? known.title : '', auto: false, sents: buildSentences(pieces), added: known && known.added, rounds: known ? known.rounds : 1, bestAvg: known ? known.bestAvg : null });
   });
-  async function startVideo({ id, title, auto, sents, i = 0, results = [], added, rounds = 1, bestAvg = null, duration = 0, span = null, part = 0, parts = {}, fromSound = false }) {
+  async function startVideo({ id, title, auto, sents, i = 0, results = [], added, rounds = 1, bestAvg = null, duration = 0, span = null, part = 0, parts = {}, fromSound = false, tv = 0, fixes = {} }) {
     if (!sents.length) return vMsg(span ? 'There are no sentences in this part of the video. Try other times or another part.' : 'I could not find any sentences in this video.');
-    Object.assign(vid, { id, title: title || 'YouTube video', auto, sents, i: Math.max(0, Math.min(i, sents.length - 1)), results: results.slice(), stop: false,
-      added: added || todayKey(), rounds, bestAvg, duration, span, part, parts: { ...(parts || {}) }, fromSound: !!fromSound });
+    Object.assign(vid, { id, title: title || 'YouTube video', auto, sents: sents.map((x) => ({ ...x })), i: Math.max(0, Math.min(i, sents.length - 1)), results: results.slice(), stop: false,
+      added: added || todayKey(), rounds, bestAvg, duration, span, part, parts: { ...(parts || {}) }, fromSound: !!fromSound, tv, fixes: { ...(fixes || {}) } });
     vMsg('');
     $('vSetup').classList.add('hidden'); $('vLib').classList.add('hidden'); $('vRun').classList.remove('hidden');
     $('vTitle').textContent = vid.title;
@@ -1553,9 +1569,9 @@
       $('vStatus').innerHTML = `<span class="v-error-inline">⚠️ ${d.error === 'blocked' ? 'YouTube did not let us read the captions of this part. Try again in a little while, or paste the transcript (My videos → paste).' : esc(d.message || 'Could not load this part.')} Click <b>Next part ▶</b> or choose the part again to retry.</span>`;
       renderPartBar(); return;
     }
-    const sents = sentsOfPart(d.words, parts[k]);
+    const sents = applyFixes(sentsOfPart(d.words, parts[k]), vid.fixes);
     if (!sents.length) { $('vStatus').textContent = 'This part has no sentences (no speech). Try the next part.'; renderPartBar(); return; }
-    Object.assign(vid, { part: k, sents, i: 0, results: [] });
+    Object.assign(vid, { part: k, sents, i: 0, results: [], tv: TIMING_V });
     saveVideo(); renderPartBar(); showSentence();
     $('vStatus').textContent = `Part ${k + 1} of ${parts.length}: ${fmtTime(parts[k].from)}–${fmtTime(parts[k].to)}.`;
     playOnly(0);
@@ -1576,7 +1592,8 @@
       id: vid.id, title: vid.title, auto: !!vid.auto, i: vid.i, at: Date.now(), added: vid.added || todayKey(),
       rounds: vid.rounds || 1, bestAvg: vid.bestAvg ?? null,
       duration: vid.duration || 0, span: vid.span || null, part: vid.part || 0, parts: partSummary(), fromSound: !!vid.fromSound,
-      sents: vid.sents.map((x) => ({ text: x.text, start: r2(x.start), end: r2(x.end) })),
+      tv: vid.tv || 0, fixes: vid.fixes && Object.keys(vid.fixes).length ? vid.fixes : undefined,
+      sents: vid.sents.map((x) => (x.k != null ? { text: x.text, start: r2(x.start), end: r2(x.end), k: x.k } : { text: x.text, start: r2(x.start), end: r2(x.end) })),
       results: vid.sents.map((x, k) => (vid.results[k] ? { pct: vid.results[k].pct ?? null } : null))
     };
     db.videos = [entry, ...db.videos.filter((v) => v.id !== vid.id)].slice(0, MAX_VIDEOS);
@@ -1628,9 +1645,9 @@
     const v = videoById(item.dataset.id);
     if (!v) return;
     const act = btn ? btn.dataset.vact : (e.target.closest('.vl-thumb, .vl-title') ? 'go' : '');
-    if (act === 'go') startVideo(v);
-    else if (act === 'new') startVideo(restartEntry(v));
-    else if (act === 'weak') { const k = v.results.findIndex((r) => r && r.pct !== null && r.pct < 80); startVideo({ ...v, i: k < 0 ? v.i : k }); }
+    if (act === 'go') openSaved(v);
+    else if (act === 'new') openSaved(v, restartEntry);
+    else if (act === 'weak') openSaved(v, (x) => { const k = x.results.findIndex((r) => r && r.pct !== null && r.pct < 80); return { ...x, i: k < 0 ? x.i : k }; });
     else if (act === 'del') {
       if (btn.dataset.sure) { db.videos = db.videos.filter((x) => x.id !== v.id); save(); renderVideoLib(); }
       else { btn.dataset.sure = '1'; btn.textContent = 'Remove?'; btn.classList.add('danger'); setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.textContent = '✕'; btn.classList.remove('danger'); } }, 3000); }
@@ -1643,6 +1660,85 @@
     saveVideo(); showSentence(); $('vStatus').textContent = `Round ${vid.rounds}: all scores cleared. Start again from the first sentence.`;
   });
   function offerResume() { renderVideoLib(); }
+
+  // ---- sentence timing ----
+  // Version 2: word times come from the speech (see worker/). A video saved with the older timing gets its
+  // captions again the first time it is opened, keeping the place and the scores of sentences that did not change.
+  const TIMING_V = 2;
+  async function retime(v) {
+    if (!v || v.tv === TIMING_V || !v.duration || v.fromSound || !CAPTIONS_API) return v;
+    const p = partsOf(v)[v.part || 0] || { from: (v.span && v.span.from) || 0, to: (v.span && v.span.to) ?? v.duration };
+    const d = await fetchRange(v.id, Math.max(0, p.from - EDGE), p.to + EDGE);
+    if (!d || d.error || !d.words) return v; // could not reach the captions: keep the old timing for now
+    const sents = applyFixes(sentsOfPart(d.words, p), v.fixes);
+    if (!sents.length) return v;
+    const scores = new Map();
+    v.sents.forEach((s, k) => { if (v.results && v.results[k]) scores.set(key(s.text), v.results[k]); });
+    const was = v.sents[Math.min(v.i || 0, v.sents.length - 1)];
+    let i = 0, best = Infinity;
+    if (was) sents.forEach((s, k) => { const gap = Math.abs(s.start - was.start); if (gap < best) { best = gap; i = k; } });
+    return { ...v, sents, i, results: sents.map((s) => scores.get(key(s.text)) || null), tv: TIMING_V };
+  }
+  async function openSaved(v, then = (x) => x) {
+    let fresh = v;
+    if (v.tv !== TIMING_V && v.duration && !v.fromSound) {
+      vMsg('Updating the sentence times of this video…');
+      try { fresh = await retime(v); } catch (e) { fresh = v; }
+      vMsg('');
+    }
+    return startVideo(then(fresh));
+  }
+
+  // The learner's own timing fixes, kept per video: { [sentence k]: { s: start change, e: end change, j: sentences joined } }.
+  // They are applied again whenever the captions of that part are loaded.
+  const NUDGE = 0.25;
+  function applyFixes(sents, fixes) {
+    if (!fixes || !Object.keys(fixes).length) return sents;
+    const out = [];
+    for (let i = 0; i < sents.length; i++) {
+      const s = { ...sents[i] }, f = fixes[s.k];
+      for (let n = 0; f && n < (f.j || 0) && i + 1 < sents.length; n++) { i++; s.text += ' ' + sents[i].text; s.end = sents[i].end; }
+      if (f) { s.start = Math.max(0, s.start + (f.s || 0)); s.end = Math.max(s.start + 0.3, s.end + (f.e || 0)); }
+      out.push(s);
+    }
+    return out;
+  }
+  function fixSentence(kind) {
+    const s = vid.sents[vid.i];
+    if (!s) return;
+    if (s.k == null) s.k = Math.round((s.start + 0.25) * 10); // a sentence saved before sentences had a key
+    vid.fixes = vid.fixes || {};
+    const f = vid.fixes[s.k] || (vid.fixes[s.k] = {});
+    if (kind === 'join') {
+      const n = vid.sents[vid.i + 1];
+      if (!n) return;
+      const nf = (n.k != null && vid.fixes[n.k]) || {};
+      s.text = s.text + ' ' + n.text; s.end = n.end;
+      f.j = (f.j || 0) + 1 + (nf.j || 0); f.e = nf.e || 0;
+      if (n.k != null) delete vid.fixes[n.k];
+      vid.sents.splice(vid.i + 1, 1); vid.results.splice(vid.i + 1, 1);
+      vid.results[vid.i] = null; // a different sentence now: the old score does not fit
+    } else if (kind === 'reset') {
+      s.start = Math.max(0, s.start - (f.s || 0)); s.end = s.end - (f.e || 0); f.s = 0; f.e = 0;
+    } else {
+      const d = kind[1] === '+' ? NUDGE : -NUDGE;
+      if (kind[0] === 's') { const ns = Math.max(0, Math.min(s.end - 0.3, s.start + d)); f.s = r2((f.s || 0) + ns - s.start); s.start = r2(ns); }
+      else { const ne = Math.max(s.start + 0.3, s.end + d); f.e = r2((f.e || 0) + ne - s.end); s.end = r2(ne); }
+    }
+    if (!f.s && !f.e && !f.j) delete vid.fixes[s.k];
+    saveVideo(); showSentence();
+    playOnly(vid.i); // hear the change at once
+  }
+  $('vFixBox').addEventListener('click', (e) => { const b = e.target.closest('[data-fix]'); if (b) fixSentence(b.dataset.fix); });
+  const fineTime = (t) => `${mmss(t)}.${Math.floor((Math.max(0, t) % 1) * 10)}`;
+  function showFix() {
+    const s = vid.sents[vid.i];
+    const f = s && s.k != null && vid.fixes ? vid.fixes[s.k] : null;
+    $('vFixNote').textContent = s ? `Plays ${fineTime(s.start)} to ${fineTime(s.end)}${f && (f.s || f.e) ? ' · changed by you' : ''}${f && f.j ? ` · ${f.j + 1} sentences joined` : ''}` : '';
+    $('vFixJoin').disabled = vid.i >= vid.sents.length - 1;
+    $('vFixReset').disabled = !(f && (f.s || f.e));
+  }
+  window.__peweShadowTest.fix = { applyFixes, fixSentence, retime, TIMING_V };
 
   // ---- one sentence ----
   function showSentence() {
@@ -1661,6 +1757,7 @@
     const f = findSentence(s.text);
     $('vFav').textContent = f && f.fav ? '★ In favorites' : '☆ Add to favorites';
     $('vFav').classList.toggle('on-fav', !!(f && f.fav));
+    showFix();
     renderVideoList();
   }
   function renderVideoList() {

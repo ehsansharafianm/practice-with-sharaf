@@ -41,7 +41,9 @@ Your English and Spanish words, sentences and scores are kept apart.
 Shadowing means listening to a native speaker and repeating right after them, copying their rhythm and melody.
 It is one of the fastest ways to sound natural, and now you can do it with **any English or Spanish video you like**.
 
-1. **Paste a YouTube link.** The page finds every sentence in the video, with its time.
+1. **Paste a YouTube link.** The page finds every sentence in the video, with its time. Each word is timed from the speech itself,
+   so a sentence starts and ends where the speaker really says it. If one is still off, open **Timing off? Fix this sentence**:
+   start or end it a little earlier or later, or join it with the next one. Your fixes are kept with the video.
 2. **Listen to the real speaker.** Each sentence plays straight from the video, then pauses.
 3. **Repeat it.** The page records you and gives you a score for your words, your speed and your melody.
 4. **Compare.** Play the speaker and your own voice side by side, as many times as you want.
@@ -263,6 +265,11 @@ Signed-in students' pronunciation data is saved in the `pron` field of their `us
 A small Cloudflare Worker (free plan) at https://pewe-captions.practice-english-ehsan.workers.dev.
 `GET /captions?v=<YouTube link or id>&lang=en|es[&from=<s>&to=<s>]` answers with the captions as JSON (only the asked time range, plus the video's length). It only answers this site and localhost.
 It uses YouTube's unofficial player address, so it can stop working if YouTube changes it; the page then asks for the transcript.
+
+**Word times.** People-made captions have the right words but only one time per line; YouTube's automatic captions know when each
+word is spoken. When a video has both, every word of the people-made captions gets the time of the same word in the automatic
+captions (matched in order, near the expected time; unmatched words are placed next to the nearest matched word of their sentence).
+The answer then has one piece per word and `timing: "speech"`. On five TED and Stanford talks, 93–99% of words were matched.
 
 ```
 cd worker
