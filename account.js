@@ -19,6 +19,54 @@ function whenBar(cb) {
 
 const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// ---------- the account corner of the top bar, drawn at once ----------
+// Firebase takes a moment to download and to say who is signed in. So that the corner does not jump
+// ("Sign in", then the name) on every page, this browser remembers the last signed-in name and whether
+// it was a teacher, and the corner starts with that. Firebase then confirms it (or corrects it).
+const ACCT = 'pewe-acct';
+let remembered = null;
+try { remembered = JSON.parse(localStorage.getItem(ACCT) || 'null'); } catch (e) { /* ignore */ }
+let slot = null;
+let paintBar = paintEarly; // becomes the full version once Firebase has started
+let wantSignIn = false;    // "Sign in" clicked before Firebase was ready: open the dialog when it is
+let wantMenu = false;      // the name clicked before Firebase was ready: open the menu when it is
+const meButton = (name) => `
+      <button type="button" class="acct-btn me" aria-haspopup="true" aria-expanded="false" title="${esc(name)}">
+        <span class="avatar">${esc((name[0] || '?').toUpperCase())}</span><span class="acct-name">${esc(name.split(' ')[0])}</span>
+      </button>`;
+function teacherTab(on) {
+  const nav = window.__peweBar.querySelector('.site-tabs');
+  const old = nav.querySelector('.teacher-tab');
+  if (!on) { if (old) old.remove(); return; }
+  if (old) return;
+  const t = document.createElement('a');
+  t.className = 'site-tab teacher-tab';
+  t.href = (window.__peweBase || '') + 'teacher/';
+  t.textContent = 'Teacher';
+  if (location.pathname.replace(/index\.html$/, '').endsWith('/teacher/')) { t.classList.add('active'); t.setAttribute('aria-current', 'page'); }
+  nav.appendChild(t);
+}
+function paintEarly() {
+  if (!slot) return;
+  teacherTab(!!(remembered && remembered.teacher));
+  if (remembered && remembered.name) {
+    slot.innerHTML = meButton(remembered.name);
+    slot.querySelector('button').onclick = () => { wantMenu = true; };
+    return;
+  }
+  slot.innerHTML = '<button type="button" class="acct-btn signin">Sign in</button>';
+  slot.querySelector('button').onclick = () => { if (api.openSignIn) api.openSignIn(); else wantSignIn = true; };
+}
+if (api.enabled) {
+  whenBar((bar) => {
+    slot = document.createElement('div');
+    slot.className = 'acct';
+    const sw = bar.querySelector('.theme-switch');
+    sw.parentNode.insertBefore(slot, sw);
+    paintBar();
+  });
+}
+
 if (!api.enabled) {
   api.ready = true;
   emit();
@@ -121,35 +169,21 @@ async function start() {
       } catch (e) { console.warn('Profile not saved:', e); }
       try { api.isTeacher = (await F.getDoc(F.doc(fs, 'teachers', user.uid))).exists(); } catch (e) { api.isTeacher = false; }
     }
+    remembered = user ? { name: displayName(), teacher: api.isTeacher } : null;
+    try { if (remembered) localStorage.setItem(ACCT, JSON.stringify(remembered)); else localStorage.removeItem(ACCT); } catch (e) { /* ignore */ }
     api.ready = true;
     paintBar();
     emit();
+    if (wantSignIn && !user) { wantSignIn = false; openDialog(); }
+    if (wantMenu && user && slot) { wantMenu = false; slot.querySelector('.me').click(); }
   });
 
   // ---------- top bar button + menu ----------
-  let slot;
-  whenBar((bar) => {
-    slot = document.createElement('div');
-    slot.className = 'acct';
-    const sw = bar.querySelector('.theme-switch');
-    sw.parentNode.insertBefore(slot, sw);
-    paintBar();
-  });
-
-  function paintBar() {
+  // Until Firebase says who is signed in, keep the remembered look (paintEarly), so nothing jumps.
+  paintBar = () => {
     if (!slot) return;
-    const nav = window.__peweBar.querySelector('.site-tabs');
-    const old = nav.querySelector('.teacher-tab');
-    if (old) old.remove();
-    if (api.isTeacher) {
-      const base = window.__peweBase || '';
-      const t = document.createElement('a');
-      t.className = 'site-tab teacher-tab';
-      t.href = base + 'teacher/';
-      t.textContent = 'Teacher';
-      if (location.pathname.replace(/index\.html$/, '').endsWith('/teacher/')) t.classList.add('active');
-      nav.appendChild(t);
-    }
+    if (!api.ready) return paintEarly();
+    teacherTab(api.isTeacher);
     if (!api.user) {
       slot.innerHTML = '<button type="button" class="acct-btn signin">Sign in</button>';
       slot.querySelector('button').onclick = openDialog;
@@ -157,10 +191,7 @@ async function start() {
     }
     const name = displayName();
     const pw = hasPassword(), g = hasGoogle();
-    slot.innerHTML = `
-      <button type="button" class="acct-btn me" aria-haspopup="true" aria-expanded="false" title="${esc(name)}">
-        <span class="avatar">${esc(name[0].toUpperCase())}</span><span class="acct-name">${esc(name.split(' ')[0])}</span>
-      </button>
+    slot.innerHTML = meButton(name) + `
       <div class="acct-menu" hidden>
         <div class="acct-who"><b>${esc(name)}</b><br><span class="muted">${esc(api.user.email || '')}</span></div>
         <p class="acct-note">Your words and scores are saved to your account${api.isTeacher ? '. You are signed in as the teacher.' : '.'}</p>
