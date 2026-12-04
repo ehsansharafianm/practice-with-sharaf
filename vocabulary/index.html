@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=DM+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="../style.css?v=20261206a">
+  <link rel="stylesheet" href="../style.css?v=20261207a">
   <script src="../site.js?v=20261206b"></script>
 </head>
 <body>
@@ -128,79 +128,54 @@
     </section>
 
     <!-- ============ ADD WORD ============ -->
+    <!-- Two big ways in (Say a word / Write a word), then one word card, then "added". -->
     <section id="tab-mine" class="panel active">
-      <div class="card wp">
-        <div class="wp-head">
-          <div class="wp-title">
-            <span class="wp-eyebrow">Word passport · <span class="L-name"></span></span>
-            <h2>Add a new word</h2>
-          </div>
-          <div class="wp-stats">
-            <div class="wp-stat"><b id="gStreak">0</b><span>day streak</span></div>
-            <div class="wp-stat"><b id="gTotal">0</b><span>words</span></div>
-          </div>
+      <div class="card aw">
+        <div class="aw-head">
+          <h2>Add a word</h2>
+          <span id="gToday" class="aw-today" aria-live="polite"></span>
         </div>
 
-        <div id="gMission" class="wp-mission">
-          <span class="wp-mission-label">Today's mission <b id="gGoalText">0 / 5</b></span>
-          <div id="gSlots" class="wp-slots" aria-hidden="true"></div>
+        <div id="awWays" class="aw-ways">
+          <button id="mSayBtn" class="aw-way" type="button"><span class="aw-ic" aria-hidden="true">🎙️</span><b>Say a word</b><small>Tap and speak</small></button>
+          <button id="mWriteBtn" class="aw-way" type="button" aria-expanded="false" aria-controls="mForm"><span class="aw-ic" aria-hidden="true">✍️</span><b>Write a word</b><small>Type it</small></button>
         </div>
 
-        <form id="mForm" class="wp-form" autocomplete="off">
-          <label class="wp-input"><span id="mLabel" class="sr-only">Word or phrase</span>
+        <form id="mForm" class="aw-form hidden" autocomplete="off">
+          <label><span id="mLabel" class="sr-only">Word or phrase</span>
             <input id="mEs" type="text" maxlength="60" required spellcheck="false" autocapitalize="off" aria-describedby="mMsg" placeholder="Type a word…">
           </label>
-          <div class="wp-go">
-            <button id="mCheckBtn" class="btn primary" type="submit">✓ Check word</button>
-            <button id="mSayBtn" class="btn mic-btn" type="button">🎙️ Say a word</button>
-          </div>
+          <button id="mCheckBtn" class="btn primary" type="submit">Check word</button>
         </form>
-        <p class="hint wp-hint" id="mHint"></p>
         <div id="mCheck" class="spell hidden" aria-live="polite"></div>
 
-        <div id="mPreview" class="m-preview wp-ticket hidden" aria-live="polite">
-          <div class="wp-ticket-top"><span>New word</span><span id="pChecked" class="w-state ok"></span></div>
-          <div id="pEs" class="wp-word"></div>
-          <div id="pIpa" class="w-ipa"></div>
-          <div id="pSyl" class="w-syl"></div>
+        <div id="mPreview" class="aw-card hidden" aria-live="polite">
+          <span id="pChecked" class="w-state ok"></span>
+          <div id="pEs" class="aw-word"></div>
           <div class="w-acts">
             <button id="pSay" type="button" class="btn listen-btn small" title="Listen">▶ Listen</button>
             <button id="pSlow" type="button" class="btn ghost small" title="Listen slowly">🐢 Slowly</button>
           </div>
           <label class="m-meaning"><span id="mMeanLabel">Meaning</span>
-            <span class="m-meaning-row"><input id="mEn" type="text" maxlength="120"><button id="mSuggest" class="btn ghost small" type="button" title="Suggest the meaning again">💡 Suggest</button></span>
+            <span class="m-meaning-row"><input id="mEn" type="text" maxlength="120"></span>
           </label>
-          <div class="row wp-ticket-acts">
-            <button id="mAdd" class="btn primary" type="button">Stamp it into my passport</button>
-            <button id="mCancel" class="btn ghost" type="button">Cancel</button>
+          <div class="aw-acts">
+            <button id="mAdd" class="btn add-btn" type="button">➕ Add to library</button>
+            <button id="mCancel" class="btn ghost" type="button">Try another word</button>
           </div>
-          <div id="mStamp" class="wp-stamp hidden" aria-hidden="true"><b>Added</b></div>
         </div>
         <p id="mMsg" class="hint" aria-live="polite"></p>
 
-        <div id="mDone" class="m-done hidden" aria-live="polite">
-          <p class="m-done-head"><span id="dHead">✓ Stamped</span> <b id="dWord"></b></p>
-          <div id="mChallenge" class="wp-challenge">
-            <p class="wp-ch-title">🎯 Bonus round: listen and spell it</p>
-            <div class="wp-ch-row">
-              <button id="chPlay" class="btn listen-btn small" type="button">▶ Play</button>
-              <input id="chIn" type="text" maxlength="60" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Spell the word you hear" placeholder="Type what you hear">
-              <button id="chCheck" class="btn primary small" type="button">Check</button>
-            </div>
-            <p id="chOut" class="wp-ch-out" aria-live="polite"></p>
+        <div id="mDone" class="hidden" aria-live="polite">
+          <div class="aw-added">
+            <span class="aw-tick" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" focusable="false"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span>
+            <b><span id="dWord"></span> is in your library</b>
+            <p id="dCount"></p>
           </div>
-          <div id="dCard" class="word-grid one"></div>
-          <div class="row">
+          <div class="aw-acts" style="margin-top:12px">
             <button id="dMore" class="btn primary" type="button">➕ Add another word</button>
-            <button id="dCards" class="btn nav-btn" type="button">🃏 Flashcards</button>
-            <button id="dQuiz" class="btn fav-btn" type="button">❓ Quiz</button>
-            <button id="dLib" class="btn ghost" type="button">📚 My library</button>
+            <button id="dCards" class="btn ghost" type="button">🃏 Practise with flashcards</button>
           </div>
-        </div>
-
-        <div class="wp-recent">
-          <span class="wp-recent-label">Recent stamps</span>
-          <div id="gRecent" class="wp-recent-list"></div>
         </div>
       </div>
     </section>
@@ -280,7 +255,7 @@
   <script src="../spanish.js?v=20261120a"></script>
   <script src="../english.js?v=20261120a"></script>
   <script src="../shadow-core.js?v=20261206a"></script>
-  <script src="app.js?v=20261206a"></script>
+  <script src="app.js?v=20261207b"></script>
   <script type="module" src="../account.js?v=20261204c"></script>
 </body>
 </html>

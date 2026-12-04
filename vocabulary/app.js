@@ -409,12 +409,11 @@
   }
   $('libCards').addEventListener('click', () => practiseLibrary('cards'));
   $('libQuiz').addEventListener('click', () => practiseLibrary('quiz'));
-  $('libAdd').addEventListener('click', () => { showTab('mine'); $('mEs').focus(); });
+  $('libAdd').addEventListener('click', () => { showTab('mine'); openWrite(); });
 
   // Words on this page for the language being practised
   $('mLabel').textContent = `${L.name} word or phrase`;
   $('mMeanLabel').textContent = ES ? 'English meaning' : 'Meaning';
-  $('mHint').innerHTML = `Type or say a word. The spelling is checked for you, then it gets a stamp in your passport.`;
   $('lHint').innerHTML = `The <span class="stress-key">BIG</span> syllable is stressed.`;
 
   // Adding a word: check the spelling (LanguageTool), offer the closest words, then a preview
@@ -423,6 +422,16 @@
   let pendingPron = null; // English: { ipa, syllables } from the dictionary
   const msg = (t) => { $('mMsg').textContent = t; };
   function resetAdd() { pending = ''; pendingPron = null; hide('mCheck', 'mPreview', 'mDone'); $('mEn').value = ''; }
+  // The screen: two big ways in (Say a word / Write a word); Write opens the box. A word card replaces them,
+  // then "added". Try another word / Add another word go back to the start.
+  function openWrite() {
+    hide('mPreview', 'mDone'); show('awWays', 'mForm'); msg('');
+    $('mWriteBtn').classList.add('on'); $('mWriteBtn').setAttribute('aria-expanded', 'true');
+    $('mEs').focus();
+  }
+  function closeWrite() { hide('mForm'); $('mWriteBtn').classList.remove('on'); $('mWriteBtn').setAttribute('aria-expanded', 'false'); }
+  function backToStart() { resetAdd(); msg(''); closeWrite(); $('mEs').value = ''; show('awWays'); }
+  $('mWriteBtn').addEventListener('click', () => { if ($('mForm').classList.contains('hidden')) { resetAdd(); openWrite(); } else $('mEs').focus(); });
   $('mEs').addEventListener('input', () => { if (pending || !$('mCheck').classList.contains('hidden') || !$('mDone').classList.contains('hidden')) resetAdd(); msg(''); });
 
   // -> { ok: true } | { ok: false, bad, offset, length, sugs: [...] } | { error: true }
@@ -500,9 +509,9 @@
     const built = BUILT.find(same);
     if (built) { showPreview(built.es, true, built.en, `It is in the ${topicName(built.topic)} list too.`); return; }
     const btn = $('mCheckBtn');
-    btn.disabled = true; btn.textContent = 'Checking…'; msg('');
+    btn.disabled = true; btn.textContent = 'Checking…'; msg('Checking the spelling…');
     const res = await checkSpelling(text);
-    btn.disabled = false; btn.textContent = '✓ Check word';
+    btn.disabled = false; btn.textContent = 'Check word'; msg('');
     if (res.error) { msg('Could not reach the spell checker, so the spelling was not checked.'); showPreview(text, false); return; }
     if (res.ok) { showPreview(text, true); return; }
     // looks misspelled: offer the closest words
@@ -521,7 +530,7 @@
       $('mForm').requestSubmit(); // check again (a phrase can have more than one mistake)
     }; });
     $('mKeep').onclick = () => { hide('mCheck'); showPreview(text, false); };
-    $('mEdit').onclick = () => { hide('mCheck'); $('mEs').focus(); $('mEs').select(); };
+    $('mEdit').onclick = () => { hide('mCheck'); openWrite(); $('mEs').select(); };
   });
 
   // ---- say a word: the browser turns speech into text; the learner picks the right guess ----
@@ -530,10 +539,11 @@
     if (!SR) { msg(esc(micHelp('unsupported'))); return; }
     if (rec) { rec.stop(); return; }
     if (canSpeak) speechSynthesis.cancel();
-    resetAdd(); msg('');
-    btn.classList.add('on'); btn.textContent = '👂 Listening… say one word';
+    resetAdd(); msg(''); closeWrite();
+    const label = btn.querySelector('b'), sub = btn.querySelector('small');
+    btn.classList.add('listening'); label.textContent = 'Listening…'; sub.textContent = 'Tap to stop';
     const { alts, error } = await hear();
-    btn.classList.remove('on'); btn.textContent = '🎙️ Say a word';
+    btn.classList.remove('listening'); label.textContent = 'Say a word'; sub.textContent = 'Tap and speak';
     const seen = new Set(), guesses = [];
     alts.map((a) => clean(a).replace(/[.,;:!?¿¡"“”]/g, '').split(' ').slice(0, 5).join(' '))
       .map((g) => (/^[A-Z][a-z]/.test(g) || /^[A-ZÁÉÍÓÚÑ][a-záéíóúñ]/.test(g) ? g[0].toLowerCase() + g.slice(1) : g))
@@ -546,12 +556,12 @@
       box.innerHTML = `<p>🎙️ Did you say:</p>
         <div class="sugs">${guesses.slice(0, 5).map((g, i) => `<button type="button" class="btn ${i ? 'ghost' : 'primary'} small heard-pick" lang="${L.code}" data-w="${esc(g)}">${esc(g)}</button>`).join('')}</div>
         <div class="row" style="margin-top:6px"><button type="button" class="btn ghost small" id="sayAgain">🎙️ No, say it again</button>
-        <button type="button" class="btn ghost small" id="sayType">⌨️ Type it instead</button></div>`;
+        <button type="button" class="btn ghost small" id="sayType">✍️ Write it instead</button></div>`;
     }
     show('mCheck');
     box.querySelectorAll('.heard-pick').forEach((b) => { b.onclick = () => { $('mEs').value = b.dataset.w; hide('mCheck'); $('mForm').requestSubmit(); }; });
     const again = $('sayAgain'); if (again) again.onclick = sayToAdd;
-    const type = $('sayType'); if (type) type.onclick = () => { hide('mCheck'); $('mEs').focus(); };
+    const type = $('sayType'); if (type) type.onclick = () => { hide('mCheck'); openWrite(); };
   }
   $('mSayBtn').addEventListener('click', sayToAdd);
   if (!SR) $('mSayBtn').title = micHelp('unsupported');
@@ -561,38 +571,22 @@
     $('pEs').textContent = text; $('pEs').lang = L.code;
     $('pChecked').textContent = checked ? '✓ correct spelling' : '';
     if (note) msg(note);
-    $('pIpa').textContent = ipaOf(text);
-    $('pSyl').innerHTML = sylHtml(text);
     $('mEn').value = '';
     $('mEn').placeholder = 'Looking up the meaning…';
-    show('mPreview');
+    hide('awWays', 'mForm', 'mCheck'); show('mPreview');
     say(text);
-    if (!ES && window.EN_PRON) {
-      // American pronunciation from the dictionary
-      $('pIpa').textContent = 'Looking up the pronunciation…';
-      window.EN_PRON.lookup(text).then((pr) => {
-        if (pending !== text) return;
-        pendingPron = pr;
-        $('pIpa').textContent = pr ? '/' + pr.ipa + '/' : 'No American pronunciation found for this word.';
-        $('pSyl').innerHTML = pr ? sylHtml({ es: text, syl: pr.syllables }) : '';
-      }).catch(() => { if (pending === text) $('pIpa').textContent = ''; });
-    }
+    // English: the American pronunciation is saved with the word (it shows on its card in My library)
+    if (!ES && window.EN_PRON) window.EN_PRON.lookup(text).then((pr) => { if (pending === text) pendingPron = pr; }).catch(() => {});
     const en = knownMeaning || await meaningOf(text);
     if (pending !== text) return;
     $('mEn').placeholder = ES ? 'Write the English meaning' : 'Write the meaning';
     if (en && !$('mEn').value) $('mEn').value = en;
     if (!en) msg('No meaning found. Please write it yourself.');
-    $('mEn').focus();
+    // On a computer the meaning box is ready to edit; on a phone the keyboard would cover "Add to library".
+    if (!(window.matchMedia && matchMedia('(pointer: coarse)').matches)) { $('mEn').focus(); $('mEn').select(); }
   }
   $('pSay').addEventListener('click', () => say(pending));
   $('pSlow').addEventListener('click', () => say(pending, true));
-  $('mSuggest').addEventListener('click', async () => {
-    if (!pending) return;
-    $('mSuggest').disabled = true;
-    const en = await meaningOf(pending);
-    $('mSuggest').disabled = false;
-    if (en) { $('mEn').value = en; msg(''); } else msg('No meaning found. Please write it yourself.');
-  });
   $('mEn').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('mAdd').click(); } });
   $('mAdd').addEventListener('click', () => {
     const es = pending, en = clean($('mEn').value);
@@ -607,29 +601,17 @@
     d.newWords++; d.score = (d.score || 0) + ADD_POINTS;
     save(); updateChip();
     const missionDone = d.newWords === GOAL;
-    // the stamp comes down on the ticket, then the word moves into the passport
-    $('mAdd').disabled = true; $('mCancel').disabled = true;
-    show('mStamp');
-    const stampMs = reduceMotion ? 250 : 900;
-    setTimeout(() => {
-      hide('mStamp'); $('mAdd').disabled = false; $('mCancel').disabled = false;
-      resetAdd();
-      $('mEs').value = '';
-      msg('');
-      $('dHead').textContent = missionDone ? '🎉 Mission complete! Stamped' : '✓ Stamped';
-      $('dWord').textContent = `“${es}”`;
-      $('dCard').innerHTML = cardHtml({ ...entry, topic: 'mine' });
-      startChallenge(es);
-      renderGame({ fresh: true });
-      show('mDone');
-      $('mDone').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
-      $('chIn').focus();
-    }, stampMs);
+    resetAdd(); $('mEs').value = ''; msg(''); closeWrite(); hide('awWays');
+    $('dWord').textContent = `“${es}”`; $('dWord').lang = L.code;
+    $('dCount').textContent = missionDone ? `That's ${GOAL} new words today. Well done!` : `You have ${db.mine.length} word${db.mine.length === 1 ? '' : 's'} in your library.`;
+    renderToday();
+    show('mDone');
+    $('mDone').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+    $('dMore').focus();
   });
 
-  // ---------- the game around adding words ----------
-  // Daily mission (GOAL new words), a streak of days with a new word, a stamp for each word, and a bonus round: hear the new word and spell it.
-  const GOAL = 5, ADD_POINTS = 5, BONUS_POINTS = 5;
+  // ---------- today: new words (GOAL a day) and the streak of days with a new word ----------
+  const GOAL = 5, ADD_POINTS = 5;
   const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   function streak() {
@@ -639,74 +621,19 @@
     while ((db.days[dateKey(d)] || {}).newWords > 0) { n++; d.setDate(d.getDate() - 1); }
     return n;
   }
-  function renderGame({ fresh = false } = {}) {
-    const total = db.mine.length, today = (db.days[todayKey()] || {}).newWords || 0;
-    $('gStreak').textContent = streak();
-    $('gTotal').textContent = total;
-    $('gGoalText').textContent = today >= GOAL ? `${today} new words · done ✓` : `${today} / ${GOAL} new words`;
-    $('gMission').classList.toggle('done', today >= GOAL);
-    const todays = db.mine.filter((w) => w.added === todayKey()).slice(-GOAL);
-    $('gSlots').innerHTML = Array.from({ length: GOAL }, (_, i) => {
-      const w = todays[i];
-      const isNew = fresh && w && i === Math.min(today, GOAL) - 1;
-      return w ? `<span class="wp-slot on${isNew ? ' pop' : ''}" title="${esc(w.es)}"><span lang="${L.code}">${esc(w.es)}</span></span>` : '<span class="wp-slot"></span>';
-    }).join('');
-    const recent = db.mine.slice(-8).reverse();
-    $('gRecent').innerHTML = recent.length
-      ? recent.map((w, i) => `<button type="button" class="wp-chip" data-say="${esc(w.es)}" style="--tilt:${(i % 3 - 1) * 3}deg" title="Listen: ${esc(w.en)}" lang="${L.code}">${esc(w.es)}</button>`).join('')
-      : '<span class="muted">Your first stamp will appear here.</span>';
+  function renderToday() {
+    const today = (db.days[todayKey()] || {}).newWords || 0, n = streak();
+    $('gToday').innerHTML = `Today <b>${today}</b>/${GOAL}${today >= GOAL ? ' ✓' : ''}${n > 1 ? ` · ${n}-day streak` : ''}`;
+    $('gToday').classList.toggle('done', today >= GOAL);
   }
-  $('gRecent').addEventListener('click', (e) => { const b = e.target.closest('[data-say]'); if (b) say(b.dataset.say); });
-
-  // Bonus round: listen to the new word and spell it.
-  let ch = null; // { word, tries, done }
-  function startChallenge(word) {
-    ch = { word, tries: 0, done: false };
-    $('chIn').value = ''; $('chIn').disabled = false; $('chCheck').disabled = false;
-    $('chOut').textContent = 'Press ▶ Play, then type the word you hear.';
-    $('chOut').className = 'wp-ch-out';
-    $('mChallenge').classList.remove('won');
-  }
-  $('chPlay').addEventListener('click', () => { if (ch) say(ch.word, ch.tries > 0); });
-  $('chIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('chCheck').click(); } });
-  $('chCheck').addEventListener('click', () => {
-    if (!ch || ch.done) return;
-    const got = clean($('chIn').value);
-    if (!got) { $('chOut').textContent = 'Type the word first.'; return; }
-    ch.tries++;
-    const out = $('chOut');
-    if (plain(got) === plain(ch.word)) {
-      ch.done = true;
-      const pts = ch.tries === 1 ? BONUS_POINTS : 2;
-      const d = day(); d.score = (d.score || 0) + pts; save(); updateChip();
-      out.innerHTML = '✓ Perfect spelling!';
-      out.className = 'wp-ch-out right';
-      $('mChallenge').classList.add('won');
-      $('chIn').disabled = true; $('chCheck').disabled = true;
-      $('dMore').focus();
-    } else if (ch.tries < 3) {
-      out.innerHTML = `Not quite. Listen again${ch.tries > 1 ? ', slowly' : ''} and try once more. <span class="muted">(${3 - ch.tries} left)</span>`;
-      out.className = 'wp-ch-out wrong';
-      say(ch.word, true);
-      $('chIn').select();
-    } else {
-      ch.done = true;
-      out.innerHTML = `It's spelled <b lang="${L.code}">${esc(ch.word)}</b>. You'll see it again in Flashcards.`;
-      out.className = 'wp-ch-out wrong';
-      $('chIn').disabled = true; $('chCheck').disabled = true;
-    }
-  });
-  $('dCard').addEventListener('click', onCards);
   $('dCards').addEventListener('click', () => practiseLibrary('cards'));
-  $('dQuiz').addEventListener('click', () => practiseLibrary('quiz'));
-  $('dLib').addEventListener('click', () => showTab('library'));
-  $('dMore').addEventListener('click', () => { hide('mDone'); ch = null; $('mEs').focus(); });
-  $('mCancel').addEventListener('click', () => { resetAdd(); msg(''); $('mEs').focus(); });
+  $('dMore').addEventListener('click', backToStart);
+  $('mCancel').addEventListener('click', backToStart);
   // Spanish letters for an English keyboard
   if (ES) {
     const inp = $('mEs');
     const bar = document.createElement('div');
-    bar.className = 'accent-keys left';
+    bar.className = 'accent-keys';
     bar.innerHTML = ['á', 'é', 'í', 'ó', 'ú', 'ü', 'ñ', '¿', '¡'].map((c) => `<button type="button" tabindex="-1" data-ch="${c}">${c}</button>`).join('');
     bar.addEventListener('mousedown', (e) => e.preventDefault());
     bar.addEventListener('click', (e) => {
@@ -716,7 +643,7 @@
       inp.setSelectionRange(a + 1, a + 1); inp.focus();
       inp.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    $('mForm').insertAdjacentElement('afterend', bar); // under the word box and its buttons
+    $('mCheckBtn').insertAdjacentElement('beforebegin', bar); // under the word box
   }
 
   // ---------- ⭐ Favorite sentences ----------
@@ -992,7 +919,7 @@
     if (name === 'cards') fillTopicSelect($('cTopic'));
     if (name === 'quiz') fillTopicSelect($('qTopic'));
     if (name === 'library') renderMine();
-    if (name === 'mine') renderGame();
+    if (name === 'mine') renderToday();
     if (name === 'sents') { if (!$('sRun').classList.contains('hidden') || !$('sDone').classList.contains('hidden')) { /* keep the review */ } else renderSents(); }
   }
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
