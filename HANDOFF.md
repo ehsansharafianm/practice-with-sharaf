@@ -33,7 +33,7 @@ Interface text is in English; the learner picks the language to practise.
    - **Word timing from the speech** (2026-12-03): the worker also fetches the automatic-caption track and gives every people-made word the time of the same spoken word (`timeWords` in `worker/src/index.js`; 93–99% matched on test talks). Answer: one piece per word, `timing: "speech"`, `matched`. Cache key `v3`.
    - Sentence edges: start just before the first word but not before the previous sentence ends; end before the next sentence's first word. The sound is muted from the seek until the sentence starts (YouTube can land early). Automatic-only captions split at real pauses.
    - **"Timing off? Fix this sentence"** box: start/end ±0.25 s, join with next, reset. Saved per video in `fixes` (keyed by the sentence's `k` = first word time × 10) and re-applied when captions reload. Old saved videos (no `tv: 2`) are re-timed once on opening, keeping place and scores.
-   - Fair-use limit in the worker: 20 new (uncached) caption requests a minute per IP (`[[ratelimits]]` LIMITER in `worker/wrangler.toml`; answer `error: "busy"`, 429). Deployed 2026-12-03 and accepted on the free plan, **but in a live test (64 quick requests) it never refused one**, although it does locally. Open item.
+   - Fair-use limit in the worker: 20 new (uncached) caption requests a minute per IP, counted by the `FairUse` Durable Object (`FAIR_USE` in `worker/wrangler.toml`; answer `error: "busy"`, 429; fails open). Live and tested. (Cloudflare's `[[ratelimits]]` binding was tried first: on the live service it answered "ok" to everything.) Each new deploy resets the counters.
    - **Make captions from the sound** (for videos without captions): records the tab's audio (`getDisplayMedia`) and runs Whisper in the browser (`shadowing/whisper-worker.js`, Transformers.js 3.3.3, `onnx-community/whisper-base`, q8, wasm). **Ads are cut out**: it samples the player 5×/s and keeps only stretches where the video clock moves with the recording (`contentSpans`, `cutAudio`).
 5. **Dictation** `dictation/`: hear a word, type it (word list `dictation/words.txt`; Spanish accent-letter buttons).
 - **Teacher** `teacher/`: dashboard of students, shown only to accounts listed in the Firestore `teachers` collection.
@@ -55,10 +55,10 @@ Interface text is in English; the learner picks the language to practise.
 - Side art: writing-desk line drawings, **3 different per side** on wide screens (left: quill, book, wax seal; right: inkwell, letter, scroll), lower part of the screen, about 70% opacity; on phones/tablets only 3 at the bottom (book, seal, inkwell), none beside the title.
 
 ## Cache busting
-Every page loads `style.css?v=…`, `site.js?v=…`, `account.js?v=…`, `app.js?v=…`. After changing a file, bump its tag in every `index.html` that loads it (e.g. `sed -i '' 's/site.js?v=OLD/site.js?v=NEW/'`). Current: style.css `20261205a`, site.js and account.js `20261204c`, shadowing app.js `20261205b`.
+Every page loads `style.css?v=…`, `site.js?v=…`, `account.js?v=…`, `app.js?v=…`. After changing a file, bump its tag in every `index.html` that loads it (e.g. `sed -i '' 's/site.js?v=OLD/site.js?v=NEW/'`). Current: style.css `20261205a`, site.js `20261206a`, account.js `20261204c`, app.js of vocabulary, pronunciation and shadowing `20261206a`, shadow-core.js `20261206a`.
 
 ## Testing
-- **`tests/` (in git, runs on GitHub for every push: `.github/workflows/site-checks.yml`, see the Actions tab).** `cd tests && npm ci && node run.mjs`. Seven files: `layout-shift` (no page jumps while loading, slow network), `home`, `tabs-and-loading`, `account-bar`, `password` (fake Firebase), `vocab-game` (fake spell checker and dictionary), `shadow-timing` (pretend YouTube player and captions). They use the site on localhost:8000 if served, else start their own server. puppeteer-core 25.18.1.
+- **`tests/` (in git, runs on GitHub for every push: `.github/workflows/site-checks.yml`, see the Actions tab).** `cd tests && npm ci && node run.mjs`. Eight files: `layout-shift` (no page jumps while loading, slow network), `home`, `tabs-and-loading`, `account-bar`, `password` (fake Firebase), `vocab-game` (fake spell checker and dictionary), `shadow-timing` (pretend YouTube player and captions), `microphone` (pretend recognizers: Chrome-like, iPhone-like, never-ending, Dictation off, none). They use the site on localhost:8000 if served, else start their own server. puppeteer-core 25.18.1.
 - Local server: `python3 -m http.server 8000 --directory ~/Documents/sharaf-language-lab` (also `.claude/launch.json` "site").
 - `design-options/` is git-excluded (`.git/info/exclude`): design option pages and local-only tests in `design-options/tests/`:
   - `buttons.mjs` — Shadow a video buttons with the real YouTube player (24 checks; needs the caption worker on :8787)
@@ -70,12 +70,12 @@ Every page loads `style.css?v=…`, `site.js?v=…`, `account.js?v=…`, `app.js
 1. Removed "More soon"; accessible tabs; guests no longer load Firestore; Wrangler updated (0 audit warnings).
 2. Home layout A + welcome line + link previews (owner's picks: A, 2, Y).
 3. Privacy page + "Delete my data" button: **skipped for now by the owner**.
-4. No page jumps while loading (top bar early, fallback font); checks on GitHub; Firebase rules written (owner to publish); caption fair-use limit (see open item).
+4. No page jumps while loading (top bar early, fallback font); checks on GitHub; Firebase rules written (owner to publish); caption fair-use limit.
+6. Microphone on iPhone: shared `PEWE_HEAR` / `PEWE_MIC_HELP` in `site.js` (partial results kept, stops by itself, clear iPhone messages such as "Enable Dictation"). Used by Vocabulary and Pronunciation "Say a word/sentence"; Shadowing and Pronunciation recorders ask for partial results. Not yet confirmed on the owner's real iPhone.
 5. Shadowing timing from the speech + fix-it box (owner's request).
 
 ## Open items
 - Owner: publish `firestore.rules` (`docs/firebase-and-cloudflare.md`).
-- Caption fair-use limit does not refuse requests on the live worker (works locally). Investigate with `npx wrangler tail`.
 - Not tested on a real Spanish video that has both caption kinds.
 - Not done (ChatGPT ideas judged not worth it now): splitting big JS files, minifying, analytics.
 

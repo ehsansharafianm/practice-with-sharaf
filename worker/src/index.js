@@ -9,7 +9,7 @@
  *     timing = "speech": one piece per word, timed from the speech (see below); "line": one piece per caption line
  *     matched = share of words that got their time straight from the speech (0..1)
  *   or { error: "no-captions" | "not-found" | "blocked" | "bad-link" | "failed" | "busy", message }
- *   ("busy": more than 20 new videos a minute from one visitor; see LIMITER in wrangler.toml)
+ *   ("busy": more than 20 new videos a minute from one visitor; see FairUse and FAIR_USE in wrangler.toml)
  *
  * Captions in the asked language only (English or Spanish). Captions written by people are preferred over automatic ones.
  * People-made captions have the right words and punctuation but only a start time per line; YouTube's automatic
@@ -67,10 +67,13 @@ export default {
     // A fair-use limit per visitor (IP address) for new caption requests: 20 a minute is far more than practising
     // needs (a long video asks for one 10-minute part at a time), but stops scripts from using up the free plan or
     // getting the helper blocked by YouTube. Videos already in the cache above do not count.
-    if (env && env.LIMITER) {
+    // Counted exactly by a small Durable Object per visitor (FairUse, below). If the counter cannot be reached,
+    // the request goes through: a learner is never blocked by mistake.
+    if (env && env.FAIR_USE) {
       const who = request.headers.get('CF-Connecting-IP') || 'unknown';
-      const { success } = await env.LIMITER.limit({ key: who });
-      if (!success) return json({ error: 'busy', message: 'Too many videos in a short time. Please wait a minute and try again.' }, 429, { 'Retry-After': '60' });
+      let busy = false;
+      try { busy = (await env.FAIR_USE.get(env.FAIR_USE.idFromName(who)).fetch('https://fair-use/hit')).status === 429; } catch (e) { busy = false; }
+      if (busy) return json({ error: 'busy', message: 'Too many videos in a short time. Please wait a minute and try again.' }, 429, { 'Retry-After': '60' });
     }
 
     try {
@@ -83,6 +86,20 @@ export default {
     }
   }
 };
+
+// The fair-use counter: one per visitor. Keeps the times of the last minute's new caption requests in memory
+// (if Cloudflare restarts it, the count simply starts again). 429 = over the limit.
+export class FairUse {
+  constructor() { this.hits = []; }
+  async fetch() {
+    const now = Date.now();
+    this.hits = this.hits.filter((t) => now - t < FAIR_WINDOW_MS);
+    if (this.hits.length >= FAIR_LIMIT) return new Response('busy', { status: 429 });
+    this.hits.push(now);
+    return new Response('ok');
+  }
+}
+const FAIR_LIMIT = 20, FAIR_WINDOW_MS = 60000;
 
 // Accepts youtu.be/ID, youtube.com/watch?v=ID, /shorts/ID, /embed/ID, /live/ID, or the bare 11-character id.
 export function videoId(s) {

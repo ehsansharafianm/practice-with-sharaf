@@ -3,11 +3,12 @@ main = "src/index.js"
 compatibility_date = "2025-09-01"
 workers_dev = true
 
-# Fair-use limit: at most 20 new caption requests a minute per visitor (see src/index.js)
-[[ratelimits]]
-name = "LIMITER"
-namespace_id = "1001"
+# Fair-use limit: at most 20 new caption requests a minute per visitor, counted by the FairUse Durable Object
+# (src/index.js). Durable Objects with SQLite storage are part of the free plan.
+[[durable_objects.bindings]]
+name = "FAIR_USE"
+class_name = "FairUse"
 
-  [ratelimits.simple]
-  limit = 20
-  period = 60
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["FairUse"]

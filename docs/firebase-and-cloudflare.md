@@ -60,13 +60,8 @@ getting the service blocked by YouTube. A learner who does hit it sees "Too many
 minute, then try again."
 
 Cloudflare's dashboard rate-limit rules only work for sites on their own domain, and the caption service runs on a
-`workers.dev` address, so the limit is part of the service's code (`worker/wrangler.toml` and `worker/src/index.js`).
-It goes live with one deploy:
-
-```
-cd worker
-npx wrangler deploy
-```
-
-If Cloudflare ever answers that rate limiting is not available on the plan, remove the `[[ratelimits]]` block from
-`worker/wrangler.toml` and deploy again: the service then simply runs without the limit, as before.
+`workers.dev` address, so the limit is part of the service's code: a small counter per visitor (a Cloudflare
+"Durable Object", part of the free plan; `FairUse` in `worker/src/index.js`, `FAIR_USE` in `worker/wrangler.toml`).
+If the counter ever cannot be reached, the request goes through, so a learner is never blocked by mistake.
+It is live since 2026-12-03 (tested: the 21st new request in a minute is refused). Cloudflare's own simpler
+"rate limiting" setting was tried first, but on the live service it never refused anything.
