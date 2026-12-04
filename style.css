@@ -977,3 +977,11 @@ a.feature:hover { transform: translateY(-2px); box-shadow: 0 1px 0 rgba(19,32,59
 .v-fix-row { display: flex; align-items: center; gap: 6px; }
 .v-fix-lbl { font-family: var(--f-mono); font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .v-fix-note { text-align: center; margin: 6px 0 2px; font-family: var(--f-mono); font-size: .8rem; font-variant-numeric: tabular-nums; }
+
+/* "No sound?" tip on iPhone and iPad (site.js) */
+.sound-tip { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 60;
+  width: min(92vw, 460px); display: flex; gap: 10px; align-items: center; padding: 10px 10px 10px 14px; border-radius: 14px;
+  background: var(--nav); color: var(--accent-ink); box-shadow: var(--shadow); font-size: .92rem; line-height: 1.35; }
+.sound-tip span { flex: 1; min-width: 0; }
+.sound-tip button { flex: none; border: 0; background: transparent; color: inherit; font: inherit; font-size: 1rem; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; }
+.sound-tip button:focus-visible { outline: 3px solid var(--sun); }

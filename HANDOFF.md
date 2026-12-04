@@ -55,10 +55,10 @@ Interface text is in English; the learner picks the language to practise.
 - Side art: writing-desk line drawings, **3 different per side** on wide screens (left: quill, book, wax seal; right: inkwell, letter, scroll), lower part of the screen, about 70% opacity; on phones/tablets only 3 at the bottom (book, seal, inkwell), none beside the title.
 
 ## Cache busting
-Every page loads `style.css?v=…`, `site.js?v=…`, `account.js?v=…`, `app.js?v=…`. After changing a file, bump its tag in every `index.html` that loads it (e.g. `sed -i '' 's/site.js?v=OLD/site.js?v=NEW/'`). Current: style.css `20261205a`, site.js `20261206a`, account.js `20261204c`, app.js of vocabulary, pronunciation and shadowing `20261206a`, shadow-core.js `20261206a`.
+Every page loads `style.css?v=…`, `site.js?v=…`, `account.js?v=…`, `app.js?v=…`. After changing a file, bump its tag in every `index.html` that loads it (e.g. `sed -i '' 's/site.js?v=OLD/site.js?v=NEW/'`). Current: style.css `20261206a`, site.js `20261206b`, account.js `20261204c`, app.js of vocabulary, pronunciation and shadowing `20261206a`, shadow-core.js `20261206a`.
 
 ## Testing
-- **`tests/` (in git, runs on GitHub for every push: `.github/workflows/site-checks.yml`, see the Actions tab).** `cd tests && npm ci && node run.mjs`. Eight files: `layout-shift` (no page jumps while loading, slow network), `home`, `tabs-and-loading`, `account-bar`, `password` (fake Firebase), `vocab-game` (fake spell checker and dictionary), `shadow-timing` (pretend YouTube player and captions), `microphone` (pretend recognizers: Chrome-like, iPhone-like, never-ending, Dictation off, none). They use the site on localhost:8000 if served, else start their own server. puppeteer-core 25.18.1.
+- **`tests/` (in git, runs on GitHub for every push: `.github/workflows/site-checks.yml`, see the Actions tab).** `cd tests && npm ci && node run.mjs`. Nine files: `layout-shift` (no page jumps while loading, slow network), `home`, `tabs-and-loading`, `account-bar`, `password` (fake Firebase), `vocab-game` (fake spell checker and dictionary), `shadow-timing` (pretend YouTube player and captions), `microphone` (pretend recognizers: Chrome-like, iPhone-like, never-ending, Dictation off, none), `iphone-sound` (pretend iPhone voice with its bugs). They use the site on localhost:8000 if served, else start their own server. puppeteer-core 25.18.1.
 - Local server: `python3 -m http.server 8000 --directory ~/Documents/sharaf-language-lab` (also `.claude/launch.json` "site").
 - `design-options/` is git-excluded (`.git/info/exclude`): design option pages and local-only tests in `design-options/tests/`:
   - `buttons.mjs` — Shadow a video buttons with the real YouTube player (24 checks; needs the caption worker on :8787)
@@ -71,6 +71,7 @@ Every page loads `style.css?v=…`, `site.js?v=…`, `account.js?v=…`, `app.js
 2. Home layout A + welcome line + link previews (owner's picks: A, 2, Y).
 3. Privacy page + "Delete my data" button: **skipped for now by the owner**.
 4. No page jumps while loading (top bar early, fallback font); checks on GitHub; Firebase rules written (owner to publish); caption fair-use limit.
+7. Reading aloud on iPhone (`site.js`, iPhone/iPad only): stop only when something plays, wait 250 ms after a stop before speaking, unlock the voice on the first tap, resume before speaking, retry once with the iPhone's own voice if nothing starts in 2 s, and a one-time "No sound? silent mode" tip (`.sound-tip`). Test: `tests/iphone-sound.mjs`. Not yet confirmed on the owner's real iPhone.
 6. Microphone on iPhone: shared `PEWE_HEAR` / `PEWE_MIC_HELP` in `site.js` (partial results kept, stops by itself, clear iPhone messages such as "Enable Dictation"). Used by Vocabulary and Pronunciation "Say a word/sentence"; Shadowing and Pronunciation recorders ask for partial results. Not yet confirmed on the owner's real iPhone.
 5. Shadowing timing from the speech + fix-it box (owner's request).
 

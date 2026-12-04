@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
 const SHOTS = join(HERE, 'shots');
-const TESTS = ['layout-shift.mjs', 'home.mjs', 'tabs-and-loading.mjs', 'account-bar.mjs', 'password.mjs', 'vocab-game.mjs', 'shadow-timing.mjs', 'microphone.mjs'];
+const TESTS = ['layout-shift.mjs', 'home.mjs', 'tabs-and-loading.mjs', 'account-bar.mjs', 'password.mjs', 'vocab-game.mjs', 'shadow-timing.mjs', 'microphone.mjs', 'iphone-sound.mjs'];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.wasm': 'application/wasm' };
 
 async function serve() {

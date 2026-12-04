@@ -209,6 +209,68 @@
     return 'The microphone did not work (' + error + '). Please try again.';
   };
 
+  // ---------- Reading aloud on iPhone and iPad ----------
+  // Every page reads words with the browser's voice (speechSynthesis): it stops what is playing, then speaks.
+  // Safari on iPhone often drops a "speak" that comes right after a "stop", can get stuck paused, only lets
+  // speech start after a tap, and stays silent with some voices. So, on iPhone and iPad only:
+  // - "stop" only stops when something is playing, and a "speak" right after a stop waits a moment;
+  // - the first tap on the page unlocks the voice (a silent, empty word);
+  // - speech is resumed before speaking (in case it is stuck paused);
+  // - if nothing has started after 2 seconds, the same text is tried once more with the iPhone's own voice.
+  // The page's own code (onend, onboundary, …) works the same.
+  (function () {
+    if (!IOS || !('speechSynthesis' in window)) return;
+    var ss = window.speechSynthesis;
+    var realSpeak = ss.speak.bind(ss), realCancel = ss.cancel.bind(ss);
+    var lastCancel = 0, keep = [], unlocked = false;
+    ss.cancel = function () { if (ss.speaking || ss.pending) { lastCancel = Date.now(); realCancel(); } };
+    function go(u) {
+      try { ss.resume(); } catch (e) { /* ignore */ }
+      realSpeak(u);
+      if (u.__retry) return;
+      var started = false;
+      u.addEventListener('start', function () { started = true; });
+      setTimeout(function () {
+        if (started || ss.speaking || keep.indexOf(u) < 0) return;
+        var v = new SpeechSynthesisUtterance(u.text); // again, with the iPhone's own voice for this language
+        v.lang = u.lang; v.rate = u.rate; v.pitch = u.pitch; v.volume = u.volume; v.__retry = true;
+        ['onstart', 'onend', 'onerror', 'onboundary', 'onpause', 'onresume'].forEach(function (k) { if (u[k]) v[k] = u[k]; });
+        keep.push(v);
+        ss.cancel(); // only if something is playing; then wait a moment, like any speak after a stop
+        setTimeout(function () { try { ss.resume(); } catch (e) { /* ignore */ } realSpeak(v); }, Math.max(0, 250 - (Date.now() - lastCancel)));
+        soundTip(true);
+      }, 2000);
+    }
+    ss.speak = function (u) {
+      keep.push(u); if (keep.length > 30) keep.shift(); // keep them alive until they are spoken
+      soundTip(false);
+      var wait = 250 - (Date.now() - lastCancel);
+      if (wait > 0) setTimeout(function () { go(u); }, wait); else go(u);
+    };
+    function unlock() {
+      if (unlocked) return;
+      unlocked = true;
+      var u = new SpeechSynthesisUtterance(' '); u.volume = 0;
+      try { realSpeak(u); } catch (e) { /* ignore */ }
+    }
+    document.addEventListener('touchend', unlock, true);
+    document.addEventListener('click', unlock, true);
+  })();
+  // "No sound?" tip, iPhone and iPad only: once, the first time something is read aloud (silent mode mutes the
+  // browser's voice there), and again when the voice did not start.
+  function soundTip(again) {
+    var KEY = 'pewe-sound-tip';
+    try { if (!again && localStorage.getItem(KEY)) return; localStorage.setItem(KEY, '1'); } catch (e) { /* ignore */ }
+    var old = document.querySelector('.sound-tip'); if (old) old.remove();
+    var tip = document.createElement('div');
+    tip.className = 'sound-tip';
+    tip.setAttribute('role', 'status');
+    tip.innerHTML = '<span>No sound? Check that your iPhone is not on silent mode, and turn the volume up.</span><button type="button" aria-label="Close">✕</button>';
+    tip.querySelector('button').onclick = function () { tip.remove(); };
+    (document.body || document.documentElement).appendChild(tip);
+    setTimeout(function () { if (tip.isConnected) tip.remove(); }, 9000);
+  }
+
   // ---------- Page tabs (Vocabulary, Pronunciation, Shadowing, Dictation) for screen readers and the keyboard ----------
   // Each page switches tabs itself (the "active" class on .tab and on its #tab-<name> panel).
   // Here we only add the ARIA links, keep aria-selected and tabindex in step with "active",
