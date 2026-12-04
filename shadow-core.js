@@ -108,10 +108,15 @@
         if (finished || !recDone || !recogDone) return;
         finished = true; mic = null; clearTimeout(timer);
         if (stream) stream.getTracks().forEach((t) => t.stop());
+        // let go of the recognizer completely: an iPhone still holding it hears nothing next time and keeps the speaker quiet
+        if (recog) { recog.onend = recog.onerror = recog.onresult = null; try { recog.abort(); } catch (e) { /* ignore */ } }
+        window.PEWE_MIC_FREE_AT = Date.now();
         resolve({ heard, audio, error });
       };
       const stopAll = () => {
         try { if (recog) recog.stop(); } catch (e) { /* ignore */ }
+        // an iPhone may never say it has stopped: go on after a second anyway
+        setTimeout(() => { if (!recogDone) { recogDone = true; finish(); } }, 1000);
         try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { recDone = true; }
         finish();
       };

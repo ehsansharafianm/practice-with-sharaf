@@ -161,6 +161,10 @@
   // PEWE_HEAR({ alternatives, sentence, quietMs, maxMs }) -> { stop(), done: Promise<{ alts, text, error }> }
   var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   window.PEWE_IOS = IOS;
+  // Only one listener at a time. When listening ends it is always fully let go (abort): an iPhone that is still
+  // holding the microphone hears nothing the next time, and keeps the speaker quiet (no sound for "Listen").
+  var listening = null;
+  window.PEWE_MIC_FREE_AT = 0; // when the microphone was last let go (the voice waits a moment after it)
   window.PEWE_HEAR = function (o) {
     o = o || {};
     var SRC = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -168,15 +172,23 @@
     api.done = new Promise(function (resolve) {
       if (!SRC) return resolve({ alts: [], text: '', error: 'unsupported' });
       try { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+      if (listening) { try { listening.abort(); } catch (e) { /* ignore */ } listening = null; } // one that never let go
       var r = new SRC(), alts = [], text = '', error = '', finished = false, quiet = null, cap = null, backstop = null;
       r.lang = (window.PEWE_L && window.PEWE_L.bcp) || 'en-US';
       r.maxAlternatives = o.alternatives || 1; r.continuous = false; r.interimResults = true;
+      function letGo() {
+        r.onresult = r.onerror = r.onend = null;
+        try { r.abort(); } catch (e) { /* ignore */ }
+        if (listening === r) listening = null;
+        window.PEWE_MIC_FREE_AT = Date.now();
+      }
       function end() {
         if (finished) return;
         finished = true; clearTimeout(quiet); clearTimeout(cap); clearTimeout(backstop);
+        letGo();
         resolve({ alts: alts, text: text, error: text ? '' : error });
       }
-      function stop() { if (finished) return; try { r.stop(); } catch (e) { /* ignore */ } clearTimeout(backstop); backstop = setTimeout(end, 1500); }
+      function stop() { if (finished) return; try { r.stop(); } catch (e) { /* ignore */ } clearTimeout(backstop); backstop = setTimeout(end, 1000); }
       r.onresult = function (e) {
         var parts = [];
         for (var i = 0; i < e.results.length; i++) parts.push(e.results[i][0].transcript);
@@ -191,6 +203,7 @@
       };
       r.onerror = function (e) { error = e.error || 'error'; };
       r.onend = end;
+      listening = r;
       try { r.start(); } catch (e) { error = 'busy'; return end(); }
       cap = setTimeout(stop, o.maxMs || (o.sentence ? 20000 : 8000));
       api.stop = stop;
@@ -246,7 +259,7 @@
     ss.speak = function (u) {
       keep.push(u); if (keep.length > 30) keep.shift(); // keep them alive until they are spoken
       soundTip(false);
-      var wait = 250 - (Date.now() - lastCancel);
+      var wait = Math.max(250 - (Date.now() - lastCancel), 400 - (Date.now() - (window.PEWE_MIC_FREE_AT || 0)));
       if (wait > 0) setTimeout(function () { go(u); }, wait); else go(u);
     };
     function unlock(e) {

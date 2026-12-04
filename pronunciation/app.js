@@ -247,6 +247,9 @@
       const finish = () => {
         if (done || !recDone) return;
         done = true; mic = null; onState('idle');
+        // let go of the recognizer completely: an iPhone still holding it hears nothing next time and keeps the speaker quiet
+        if (recog) { recog.onend = recog.onerror = recog.onresult = null; try { recog.abort(); } catch (e) { /* ignore */ } }
+        window.PEWE_MIC_FREE_AT = Date.now();
         resolve({ heard, audio, error, confidence });
       };
       const stopAll = () => {

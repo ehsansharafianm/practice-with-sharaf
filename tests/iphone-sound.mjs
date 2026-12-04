@@ -36,7 +36,7 @@ async function page(path, { iphone = true, badvoice = false, lang = 'es', tipSee
         speaking = u; this.speaking = true;
         setTimeout(() => {
           if (speaking !== u) return;
-          if (u.volume !== 0) window.__heard.push(u.text);
+          if (u.volume !== 0 && !window.__micHeldBy) window.__heard.push(u.text); // iPhone: speaker quiet while the mic is held
           u.dispatchEvent(new Event('start')); u.onstart && u.onstart({});
           setTimeout(() => { if (speaking === u) { speaking = null; ss.speaking = false; u.onend && u.onend({}); } }, 200);
         }, 30);
@@ -45,11 +45,22 @@ async function page(path, { iphone = true, badvoice = false, lang = 'es', tipSee
     Object.defineProperty(window, 'speechSynthesis', { value: ss, configurable: true });
     window.SpeechSynthesisUtterance = class extends EventTarget { constructor(t) { super(); this.text = t; this.lang = ''; this.rate = 1; this.pitch = 1; this.volume = 1; this.voice = null; } };
     // "Say a word" hears "bueno"
-    class FakeSR { start() {
-      const blocked = performance.now() - (window.__lastSpeakAt || -1e9) < 600;
-      window.__micBlocked = blocked;
-      setTimeout(() => { if (!blocked) this.onresult && this.onresult({ results: [Object.assign([{ transcript: lang === 'es' ? 'bueno' : 'hello' }], { isFinal: true })] }); this.onend && this.onend(); }, 200);
-    } stop() {} abort() {} }
+    // Like an iPhone: after hearing, it never says it has stopped (stop() does nothing) and keeps holding the
+    // microphone until abort(); a second listener gets nothing while it is held.
+    const WORDS = lang === 'es' ? ['bueno', 'casa', 'perro'] : ['hello', 'house', 'dog'];
+    let n = 0;
+    class FakeSR {
+      start() {
+        const blocked = performance.now() - (window.__lastSpeakAt || -1e9) < 600 || (window.__micHeldBy && window.__micHeldBy !== this);
+        window.__micBlocked = blocked;
+        if (blocked) { setTimeout(() => this.onend && this.onend(), 200); return; }
+        window.__micHeldBy = this;
+        const w = WORDS[n++ % WORDS.length];
+        setTimeout(() => this.onresult && this.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: w }], { isFinal: true })] }), 200);
+      }
+      stop() { /* an iPhone may never answer this */ }
+      abort() { if (window.__micHeldBy === this) window.__micHeldBy = null; this.onend && this.onend(); }
+    }
     window.SpeechRecognition = FakeSR; window.webkitSpeechRecognition = FakeSR;
   }, badvoice, lang, tipSeen);
   await p.setRequestInterception(true);
@@ -86,6 +97,16 @@ for (const badvoice of [false, true]) {
   check(`…tapping "Listen" then "Slowly" quickly: the second one is heard${tag}`, h.includes('bueno'), JSON.stringify(h));
   const tip = await p.$eval('.sound-tip', (e) => e.textContent).catch(() => '');
   check(`…the "No sound?" tip shows${tag}`, /silent mode/.test(tip), tip.slice(0, 60));
+  // a second word with "Say a word"
+  await p.tap('#mCancel');
+  await p.tap('#mSayBtn');
+  const second = await p.waitForSelector('#mCheck:not(.hidden) .heard-pick', { visible: true, timeout: 6000 }).then(() => p.$eval('#mCheck .heard-pick', (b) => b.dataset.w), () => '');
+  check(`iPhone: a second "Say a word" hears the next word${tag}`, second === 'casa', second || await p.evaluate(() => document.getElementById('mCheck').textContent.replace(/\s+/g, ' ').trim()));
+  await p.tap('#mCheck .heard-pick');
+  await p.waitForFunction(() => !document.getElementById('mPreview').classList.contains('hidden'), { timeout: 8000 });
+  await wait(600); await p.evaluate(() => { window.__heard = []; });
+  await p.tap('#pSay'); await wait(badvoice ? 2800 : 1200);
+  check(`…and its "Listen" is heard too${tag}`, (await heard(p)).includes('casa'), JSON.stringify(await heard(p)));
   check(`Vocabulary: no page errors${tag}`, p.errs.length === 0, p.errs.join(' | '));
   await p.close();
 }
