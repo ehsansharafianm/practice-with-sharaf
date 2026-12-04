@@ -29,6 +29,7 @@ async function page(path, { iphone = true, badvoice = false, lang = 'es', tipSee
       pause() { this.paused = true; },
       cancel() { lastCancel = performance.now(); if (speaking) { const u = speaking; speaking = null; this.speaking = false; u.onend && u.onend({}); } },
       speak(u) {
+        window.__lastSpeakAt = performance.now(); // iPhone: any word playing (even silent) blocks the microphone for a moment
         const dropped = performance.now() - lastCancel < 100;            // iPhone bug 1
         const silentVoice = badvoice && u.voice;                         // iPhone bug 2
         if (dropped || silentVoice) return;
@@ -44,7 +45,11 @@ async function page(path, { iphone = true, badvoice = false, lang = 'es', tipSee
     Object.defineProperty(window, 'speechSynthesis', { value: ss, configurable: true });
     window.SpeechSynthesisUtterance = class extends EventTarget { constructor(t) { super(); this.text = t; this.lang = ''; this.rate = 1; this.pitch = 1; this.volume = 1; this.voice = null; } };
     // "Say a word" hears "bueno"
-    class FakeSR { start() { setTimeout(() => { this.onresult && this.onresult({ results: [Object.assign([{ transcript: lang === 'es' ? 'bueno' : 'hello' }], { isFinal: true })] }); this.onend && this.onend(); }, 200); } stop() {} abort() {} }
+    class FakeSR { start() {
+      const blocked = performance.now() - (window.__lastSpeakAt || -1e9) < 600;
+      window.__micBlocked = blocked;
+      setTimeout(() => { if (!blocked) this.onresult && this.onresult({ results: [Object.assign([{ transcript: lang === 'es' ? 'bueno' : 'hello' }], { isFinal: true })] }); this.onend && this.onend(); }, 200);
+    } stop() {} abort() {} }
     window.SpeechRecognition = FakeSR; window.webkitSpeechRecognition = FakeSR;
   }, badvoice, lang, tipSeen);
   await p.setRequestInterception(true);
@@ -63,8 +68,9 @@ for (const badvoice of [false, true]) {
   const tag = badvoice ? ' (voice that stays silent)' : '';
   // Vocabulary: Say a word -> pick "bueno" -> Listen
   const p = await page('vocabulary/', { badvoice });
-  await p.tap('#mSayBtn');
-  await p.waitForSelector('#mCheck .heard-pick', { timeout: 5000 });
+  await p.tap('#mSayBtn'); // the first tap on the page
+  const got = await p.waitForSelector('#mCheck .heard-pick', { timeout: 5000 }).then(() => true, () => false);
+  check(`iPhone: "Say a word" as the very first tap hears the word (no voice playing over the microphone)${tag}`, got && !(await p.evaluate(() => window.__micBlocked)), got ? '' : await p.evaluate(() => document.getElementById('mCheck').textContent.replace(/\s+/g, ' ').trim()));
   await p.tap('#mCheck .heard-pick');
   await p.waitForFunction(() => !document.getElementById('mPreview').classList.contains('hidden'), { timeout: 8000 });
   await wait(400);

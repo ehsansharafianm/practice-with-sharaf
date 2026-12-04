@@ -167,6 +167,7 @@
     var api = { stop: function () {} };
     api.done = new Promise(function (resolve) {
       if (!SRC) return resolve({ alts: [], text: '', error: 'unsupported' });
+      try { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch (e) { /* ignore */ }
       var r = new SRC(), alts = [], text = '', error = '', finished = false, quiet = null, cap = null, backstop = null;
       r.lang = (window.PEWE_L && window.PEWE_L.bcp) || 'en-US';
       r.maxAlternatives = o.alternatives || 1; r.continuous = false; r.interimResults = true;
@@ -214,7 +215,8 @@
   // Safari on iPhone often drops a "speak" that comes right after a "stop", can get stuck paused, only lets
   // speech start after a tap, and stays silent with some voices. So, on iPhone and iPad only:
   // - "stop" only stops when something is playing, and a "speak" right after a stop waits a moment;
-  // - the first tap on the page unlocks the voice (a silent, empty word);
+  // - the first tap on the page unlocks the voice (a silent, empty word), but never a tap that starts the
+  //   microphone: on iPhone, a word playing while listening starts leaves the microphone empty;
   // - speech is resumed before speaking (in case it is stuck paused);
   // - if nothing has started after 2 seconds, the same text is tried once more with the iPhone's own voice.
   // The page's own code (onend, onboundary, …) works the same.
@@ -247,8 +249,10 @@
       var wait = 250 - (Date.now() - lastCancel);
       if (wait > 0) setTimeout(function () { go(u); }, wait); else go(u);
     };
-    function unlock() {
+    function unlock(e) {
       if (unlocked) return;
+      var t = e && e.target;
+      if (t && t.closest && t.closest('.mic-btn, #mSayBtn, [data-mic]')) return;
       unlocked = true;
       var u = new SpeechSynthesisUtterance(' '); u.volume = 0;
       try { realSpeak(u); } catch (e) { /* ignore */ }

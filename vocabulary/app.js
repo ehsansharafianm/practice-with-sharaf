@@ -550,7 +550,8 @@
       .forEach((g) => { if (g && !seen.has(plain(g))) { seen.add(plain(g)); guesses.push(g); } });
     const box = $('mCheck');
     if (!guesses.length) {
-      box.innerHTML = `<p>${esc(micHelp(error) || 'I could not catch a word. Try again and say it clearly, or type it.')}</p>
+      box.innerHTML = `<p>${esc(micHelp(error) || 'I could not catch a word. Try again and say it clearly, or type it.')}
+        <small class="muted mic-why">(${esc(error || 'no words heard')})</small></p>
         <div class="row" style="margin-top:0"><button type="button" class="btn ghost small" id="sayAgain">🎙️ Try again</button></div>`;
     } else {
       box.innerHTML = `<p>🎙️ Did you say:</p>
