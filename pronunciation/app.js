@@ -271,7 +271,7 @@
       let recogEnded = !SR;
       if (SR) {
         recog = new SR();
-        recog.lang = L.bcp; recog.maxAlternatives = 5; recog.interimResults = false; recog.continuous = false;
+        recog.lang = L.bcp; recog.maxAlternatives = 5; recog.interimResults = true; recog.continuous = false; // partial results: phones may end without a final one
         recog.onresult = (e) => { const alts = Array.from(e.results[0] || []); heard = alts.map((a) => a.transcript); confidence = alts[0] ? alts[0].confidence || 0 : 0; };
         recog.onerror = (e) => { error = e.error; };
         recog.onend = () => { recogEnded = true; stopAll(); finish(); };
@@ -458,7 +458,7 @@
   }
 
   function micMessage(error) {
-    return {
+    return (window.PEWE_MIC_HELP && window.PEWE_MIC_HELP(error)) || {
       'not-allowed': 'Please allow the microphone for this site (click the lock icon in the address bar), then try again.',
       'service-not-allowed': 'Please allow the microphone for this site, then try again.',
       'no-speech': 'I did not hear anything. Click the microphone and say the word clearly.',
@@ -673,16 +673,8 @@
   // guess, says it again, or types it.
   let sayRec = null;
   function hearWord() {
-    return new Promise((resolve) => {
-      const r = new SR();
-      let alts = [], error = '';
-      r.lang = L.bcp; r.maxAlternatives = 6; r.interimResults = false; r.continuous = false;
-      r.onresult = (e) => { alts = Array.from(e.results[0] || []).map((a) => a.transcript); };
-      r.onerror = (e) => { error = e.error; };
-      r.onend = () => { sayRec = null; resolve({ alts, error }); };
-      sayRec = r;
-      try { r.start(); } catch (e) { sayRec = null; resolve({ alts: [], error: 'busy' }); }
-    });
+    sayRec = window.PEWE_HEAR({ alternatives: 6 }); // shared helper in site.js (Chrome, Edge, Safari on iPhone)
+    return sayRec.done.then((r) => { sayRec = null; return r; });
   }
   async function sayToAdd() {
     const btn = $('wordSay'), box = $('spellBox');

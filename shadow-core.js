@@ -91,7 +91,7 @@
   const canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
   let mic = null;
   function micMessage(error) {
-    return {
+    return (window.PEWE_MIC_HELP && window.PEWE_MIC_HELP(error)) || {
       'not-allowed': 'Please allow the microphone for this site (click the lock icon in the address bar), then try again.',
       'service-not-allowed': 'Please allow the microphone for this site, then try again.',
       'no-speech': 'I did not hear anything. Try again and speak clearly.',
@@ -126,7 +126,7 @@
       }
       if (SR) {
         recog = new SR();
-        recog.lang = L.bcp; recog.interimResults = false; recog.continuous = false; recog.maxAlternatives = 1;
+        recog.lang = L.bcp; recog.interimResults = true; recog.continuous = false; recog.maxAlternatives = 1; // partial results: phones may end without a final one
         recog.onresult = (e) => { heard = Array.from(e.results).map((r) => r[0].transcript).join(' '); };
         recog.onerror = (e) => { error = e.error; };
         recog.onend = () => { recogDone = true; try { if (rec && rec.state !== 'inactive') rec.stop(); } catch (e) { recDone = true; } finish(); };

@@ -151,6 +151,64 @@
   });
 
 
+  // ---------- Listening for a word or a sentence (speech recognition), shared by the pages ----------
+  // Works the same in Chrome, Edge and Safari (iPhone and iPad included; every iPhone browser uses Safari's engine):
+  // - partial results are asked for, and the last thing heard is kept, because phones sometimes end
+  //   without a "final" result;
+  // - listening stops by itself a moment after the last word (quietMs), and after maxMs at most,
+  //   because iPhones do not always stop on their own;
+  // - if the browser never says it has stopped, the answer comes anyway 1.5 s after asking it to stop.
+  // PEWE_HEAR({ alternatives, sentence, quietMs, maxMs }) -> { stop(), done: Promise<{ alts, text, error }> }
+  var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  window.PEWE_IOS = IOS;
+  window.PEWE_HEAR = function (o) {
+    o = o || {};
+    var SRC = window.SpeechRecognition || window.webkitSpeechRecognition;
+    var api = { stop: function () {} };
+    api.done = new Promise(function (resolve) {
+      if (!SRC) return resolve({ alts: [], text: '', error: 'unsupported' });
+      var r = new SRC(), alts = [], text = '', error = '', finished = false, quiet = null, cap = null, backstop = null;
+      r.lang = (window.PEWE_L && window.PEWE_L.bcp) || 'en-US';
+      r.maxAlternatives = o.alternatives || 1; r.continuous = false; r.interimResults = true;
+      function end() {
+        if (finished) return;
+        finished = true; clearTimeout(quiet); clearTimeout(cap); clearTimeout(backstop);
+        resolve({ alts: alts, text: text, error: text ? '' : error });
+      }
+      function stop() { if (finished) return; try { r.stop(); } catch (e) { /* ignore */ } clearTimeout(backstop); backstop = setTimeout(end, 1500); }
+      r.onresult = function (e) {
+        var parts = [];
+        for (var i = 0; i < e.results.length; i++) parts.push(e.results[i][0].transcript);
+        var heard = parts.join(' ').replace(/\s+/g, ' ').trim();
+        if (heard) {
+          text = heard;
+          var first = e.results[0], list = [];
+          for (var k = 0; k < first.length; k++) { var t = (first[k].transcript || '').trim(); if (t) list.push(t); }
+          alts = e.results.length > 1 || !list.length ? [text] : list;
+        }
+        clearTimeout(quiet); quiet = setTimeout(stop, o.quietMs || (o.sentence ? 2000 : 1200));
+      };
+      r.onerror = function (e) { error = e.error || 'error'; };
+      r.onend = end;
+      try { r.start(); } catch (e) { error = 'busy'; return end(); }
+      cap = setTimeout(stop, o.maxMs || (o.sentence ? 20000 : 8000));
+      api.stop = stop;
+    });
+    return api;
+  };
+  // A plain message for a speech recognition problem ('' when there is nothing special to say).
+  window.PEWE_MIC_HELP = function (error) {
+    var name = (window.PEWE_L && window.PEWE_L.name) || 'this language';
+    if (!error || error === 'no-speech' || error === 'aborted' || error === 'busy') return '';
+    if (error === 'unsupported') return IOS ? 'Saying words needs Safari on iPhone and iPad. Open the site in Safari, or type instead.' : 'Saying words works in Chrome, Edge and Safari. Please type instead.';
+    if (error === 'not-allowed') return IOS ? 'The microphone is blocked for this site. Tap aA in the address bar → Website Settings → Microphone → Allow, then try again.' : 'The microphone is blocked for this site. Click the icon left of the address, allow the microphone, then try again.';
+    if (error === 'service-not-allowed') return IOS ? 'Speech recognition is off on this iPhone. Turn on Dictation: Settings → General → Keyboard → Enable Dictation. Then try again.' : 'The browser did not allow speech recognition. Allow the microphone for this site (icon left of the address), then try again.';
+    if (error === 'audio-capture') return 'No microphone could be used. Check that one is connected and that no other app (a call, a recording) is using it.';
+    if (error === 'network') return 'Speech recognition needs the internet. Check your connection and try again.';
+    if (error === 'language-not-supported') return 'This browser cannot recognise ' + name + ' speech. Try Chrome, Edge or Safari.';
+    return 'The microphone did not work (' + error + '). Please try again.';
+  };
+
   // ---------- Page tabs (Vocabulary, Pronunciation, Shadowing, Dictation) for screen readers and the keyboard ----------
   // Each page switches tabs itself (the "active" class on .tab and on its #tab-<name> panel).
   // Here we only add the ARIA links, keep aria-selected and tabindex in step with "active",

@@ -151,18 +151,12 @@
   // ---------- say it (speech recognition, Spain Spanish) ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null;
+  // Listening (shared helper in site.js: works in Chrome, Edge and Safari on iPhone, stops by itself after the word).
   function hear() {
-    return new Promise((resolve) => {
-      const r = new SR();
-      let alts = [], error = '';
-      r.lang = L.bcp; r.maxAlternatives = 5; r.interimResults = false; r.continuous = false;
-      r.onresult = (e) => { alts = Array.from(e.results[0] || []).map((a) => a.transcript); };
-      r.onerror = (e) => { error = e.error; };
-      r.onend = () => { rec = null; resolve({ alts, error }); };
-      rec = r;
-      try { r.start(); } catch (e) { rec = null; resolve({ alts: [], error: 'busy' }); }
-    });
+    rec = window.PEWE_HEAR({ alternatives: 5 });
+    return rec.done.then((r) => { rec = null; return r; });
   }
+  const micHelp = (error) => (window.PEWE_MIC_HELP ? window.PEWE_MIC_HELP(error) : '');
   // Right if what was heard has the same words (accents ignored) or sounds the same.
   function saidRight(target, alts) {
     const want = plain(target).split(' ').filter(Boolean);
@@ -174,7 +168,7 @@
     });
   }
   async function sayIt(btn, out, w) {
-    if (!SR) { out.innerHTML = '<p class="feedback wrong">Checking your speech works in Chrome and Edge.</p>'; return; }
+    if (!SR) { out.innerHTML = `<p class="feedback wrong">${esc(micHelp('unsupported'))}</p>`; return; }
     if (rec) { rec.stop(); return; }
     if (canSpeak) speechSynthesis.cancel();
     btn.classList.add('on'); const label = btn.textContent; btn.textContent = '👂';
@@ -182,7 +176,7 @@
     const { alts, error } = await hear();
     btn.classList.remove('on'); btn.textContent = label;
     if (!alts.length) {
-      out.innerHTML = `<p class="feedback wrong">${error === 'not-allowed' || error === 'service-not-allowed' ? 'Allow the microphone, then try again.' : 'I heard nothing. Try again.'}</p>`;
+      out.innerHTML = `<p class="feedback wrong">${esc(micHelp(error) || 'I heard nothing. Try again.')}</p>`;
       return;
     }
     const ok = saidRight(w.es, alts);
@@ -533,7 +527,7 @@
   // ---- say a word: the browser turns speech into text; the learner picks the right guess ----
   async function sayToAdd() {
     const btn = $('mSayBtn');
-    if (!SR) { msg('Saying a word works in Chrome and Edge. Please type it instead.'); return; }
+    if (!SR) { msg(esc(micHelp('unsupported'))); return; }
     if (rec) { rec.stop(); return; }
     if (canSpeak) speechSynthesis.cancel();
     resetAdd(); msg('');
@@ -546,7 +540,7 @@
       .forEach((g) => { if (g && !seen.has(plain(g))) { seen.add(plain(g)); guesses.push(g); } });
     const box = $('mCheck');
     if (!guesses.length) {
-      box.innerHTML = `<p>${error === 'not-allowed' || error === 'service-not-allowed' ? 'Please allow the microphone for this site (click the lock icon in the address bar), then try again.' : 'I could not catch a word. Try again and say it clearly, or type it.'}</p>
+      box.innerHTML = `<p>${esc(micHelp(error) || 'I could not catch a word. Try again and say it clearly, or type it.')}</p>
         <div class="row" style="margin-top:0"><button type="button" class="btn ghost small" id="sayAgain">🎙️ Try again</button></div>`;
     } else {
       box.innerHTML = `<p>🎙️ Did you say:</p>
@@ -560,7 +554,7 @@
     const type = $('sayType'); if (type) type.onclick = () => { hide('mCheck'); $('mEs').focus(); };
   }
   $('mSayBtn').addEventListener('click', sayToAdd);
-  if (!SR) $('mSayBtn').title = 'Saying a word works in Chrome and Edge';
+  if (!SR) $('mSayBtn').title = micHelp('unsupported');
 
   async function showPreview(text, checked, knownMeaning = '', note = '') {
     pending = text; pendingPron = null;
@@ -788,26 +782,18 @@
   // 🎙️ Say a sentence: what the browser hears goes into the box, so it can be checked before adding.
   let sRec = null;
   function hearSentence() {
-    return new Promise((resolve) => {
-      const r = new SR();
-      let text = '', error = '';
-      r.lang = L.bcp; r.maxAlternatives = 1; r.interimResults = false; r.continuous = false;
-      r.onresult = (e) => { text = Array.from(e.results).map((x) => x[0].transcript).join(' '); };
-      r.onerror = (e) => { error = e.error; };
-      r.onend = () => { sRec = null; resolve({ text: clean(text), error }); };
-      sRec = r;
-      try { r.start(); } catch (e) { sRec = null; resolve({ text: '', error: 'busy' }); }
-    });
+    sRec = window.PEWE_HEAR({ sentence: true });
+    return sRec.done.then((r) => { sRec = null; return { text: clean(r.text), error: r.error }; });
   }
   $('sSayBtn').addEventListener('click', async () => {
-    if (!SR) { smsg('Saying a sentence works in Chrome and Edge. Please type it instead.'); return; }
+    if (!SR) { smsg(micHelp('unsupported')); return; }
     if (sRec) { sRec.stop(); return; }
     if (canSpeak) speechSynthesis.cancel();
     const btn = $('sSayBtn');
     btn.classList.add('on'); btn.textContent = '👂 Listening… (click to stop)'; smsg('');
     const { text, error } = await hearSentence();
     btn.classList.remove('on'); btn.textContent = '🎙️ Say a sentence';
-    if (!text) { smsg(error === 'not-allowed' || error === 'service-not-allowed' ? 'Please allow the microphone for this site, then try again.' : 'I could not catch a sentence. Try again and speak clearly, or type it.'); return; }
+    if (!text) { smsg(micHelp(error) || 'I could not catch a sentence. Try again and speak clearly, or type it.'); return; }
     let t = capital(text);
     if (!/[.!?]$/.test(t)) {
       // a question starts with a question word (or, in English, a helping verb): end it with ? (Spanish: ¿…?)
