@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sound and microphone check</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="../favicon.svg?v=20261201a" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=DM+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="../style.css?v=20261207a">
+  <script src="../site.js?v=20261208a"></script>
+  <style>
+    .ck { display: grid; gap: 14px; }
+    .ck h2 { margin: 0; font-size: 1.15rem; }
+    .ck ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+    .ck-btns { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+    .ck-btns .btn { min-height: 48px; justify-content: center; }
+    .ck-info { font: 500 .82rem/1.5 var(--f-mono); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+    .sound-tip { display: none; } /* the "No sound?" tip would cover the test buttons here */
+    #ckLog { font: .8rem/1.45 var(--f-mono); background: var(--bg); border-radius: 12px; padding: 10px 12px; margin: 0; max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <header class="top"><h1>Sound and microphone check</h1></header>
+  <main class="ck">
+    <div class="card ck">
+      <h2>What to do</h2>
+      <ol>
+        <li>Tap <b>A</b>, <b>B</b> and <b>C</b>, one by one. Note which ones you hear.</li>
+        <li>Tap <b>1</b> and say “<span class="ck-word">hello</span>”. Wait for the log. Then tap <b>1</b> again and say it again.</li>
+        <li>Tap <b>A</b>, <b>B</b> and <b>C</b> again. Note which ones you hear now.</li>
+        <li>Tap <b>2</b> and say the word. Then tap <b>3</b> and say it, twice.</li>
+        <li>Tap <b>Copy the log</b> and send it to Claude (or take a screenshot), with which of A, B, C you heard.</li>
+      </ol>
+    </div>
+    <div class="card ck">
+      <h2>Sound</h2>
+      <div class="ck-btns">
+        <button type="button" class="btn listen-btn" data-play="A">A · Play (site way)</button>
+        <button type="button" class="btn listen-btn" data-play="B">B · Play (browser's own way)</button>
+        <button type="button" class="btn listen-btn" data-play="C">C · Play (loud mode)</button>
+      </div>
+      <h2>Microphone</h2>
+      <div class="ck-btns">
+        <button type="button" class="btn mic-btn" data-listen="1">1 · Listen (site way)</button>
+        <button type="button" class="btn mic-btn" data-listen="2">2 · Listen (browser's own way)</button>
+        <button type="button" class="btn mic-btn" data-listen="3">3 · Listen (same listener again)</button>
+      </div>
+    </div>
+    <div class="card ck">
+      <div class="row" style="justify-content:space-between; align-items:center; margin:0">
+        <h2>Log</h2>
+        <span class="row" style="margin:0"><button type="button" class="btn primary small" id="ckCopy">Copy the log</button><button type="button" class="btn ghost small" id="ckClear">Clear</button></span>
+      </div>
+      <pre id="ckLog" aria-live="polite"></pre>
+      <p id="ckInfo" class="ck-info"></p>
+    </div>
+  </main>
+  <script>
+  (function () {
+    var L = window.PEWE_L || { bcp: 'en-US', code: 'en' };
+    var WORD = L.code === 'es' ? 'hola, buenos días' : 'hello, good morning';
+    document.querySelectorAll('.ck-word').forEach(function (e) { e.textContent = L.code === 'es' ? 'hola' : 'hello'; });
+    var LOG = window.PEWE_LOG, logEl = document.getElementById('ckLog');
+    function paint() { logEl.textContent = (window.__peweLog || []).join('\n'); logEl.scrollTop = logEl.scrollHeight; }
+    document.addEventListener('pewe-log', paint);
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    // ---- the device ----
+    async function info() {
+      var ss = window.speechSynthesis, voices = ss ? ss.getVoices() : [];
+      var mine = voices.filter(function (v) { return (v.lang || '').toLowerCase().indexOf(L.code) === 0; });
+      var perm = 'unknown';
+      try { perm = (await navigator.permissions.query({ name: 'microphone' })).state; } catch (e) { /* not in this browser */ }
+      document.getElementById('ckInfo').textContent =
+        'Browser: ' + navigator.userAgent + '\n' +
+        'iPhone/iPad: ' + (window.PEWE_IOS ? 'yes' : 'no') + ' · language: ' + L.bcp + '\n' +
+        'Speech recognition: ' + (SR ? 'yes' : 'NO') + ' · microphone permission: ' + perm + '\n' +
+        'Voice: ' + (ss ? 'yes' : 'NO') + ' · voices: ' + voices.length + ' (' + L.code + ': ' + mine.map(function (v) { return v.name; }).slice(0, 6).join(', ') + ')\n' +
+        'Audio session: ' + (navigator.audioSession ? navigator.audioSession.type : 'not available');
+    }
+    info();
+    if (window.speechSynthesis) speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', info);
+    LOG('check page open · ' + (window.PEWE_IOS ? 'iPhone/iPad' : 'computer') + ' · audio session ' + (navigator.audioSession ? navigator.audioSession.type : 'n/a'));
+
+    // ---- sound: three ways ----
+    function utter(tag) {
+      var u = new SpeechSynthesisUtterance(WORD);
+      u.lang = L.bcp; u.rate = 0.9;
+      var started = false;
+      u.onstart = function () { started = true; LOG(tag + ': started'); };
+      u.onend = function () { LOG(tag + ': ended'); };
+      u.onerror = function (e) { LOG(tag + ': error ' + (e && e.error)); };
+      setTimeout(function () { if (!started) LOG(tag + ': did NOT start within 3 s'); }, 3000);
+      return u;
+    }
+    document.querySelectorAll('[data-play]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var tag = b.dataset.play;
+        if (!window.speechSynthesis) return LOG(tag + ': no voice in this browser');
+        LOG(tag + ': tap · speaking=' + speechSynthesis.speaking + ' pending=' + speechSynthesis.pending + ' paused=' + speechSynthesis.paused + ' · audio session ' + (navigator.audioSession ? navigator.audioSession.type : 'n/a'));
+        if (tag === 'A') { speechSynthesis.cancel(); speechSynthesis.speak(utter('A')); }
+        else if (tag === 'B') { (window.PEWE_SPEECH_RAW || speechSynthesis).speak(utter('B')); }
+        else { if (window.PEWE_AUDIO_SESSION) window.PEWE_AUDIO_SESSION('playback'); try { speechSynthesis.resume(); } catch (e) {} (window.PEWE_SPEECH_RAW || speechSynthesis).speak(utter('C')); }
+      });
+    });
+
+    // ---- microphone: three ways ----
+    var same = null;
+    function plain(tag, r) {
+      r.lang = L.bcp; r.continuous = false; r.interimResults = true; r.maxAlternatives = 1;
+      r.onstart = function () { LOG(tag + ': start'); };
+      ['audiostart', 'soundstart', 'speechstart', 'speechend', 'audioend', 'nomatch'].forEach(function (ev) { r['on' + ev] = function () { LOG(tag + ': ' + ev); }; });
+      r.onresult = function (e) { var x = e.results[e.results.length - 1]; LOG(tag + ': heard "' + x[0].transcript + '"' + (x.isFinal ? ' (final)' : '')); };
+      r.onerror = function (e) { LOG(tag + ': error ' + e.error + (e.message ? ' ' + e.message : '')); };
+      r.onend = function () { LOG(tag + ': end'); };
+      try { r.start(); LOG(tag + ': listening… say the word'); } catch (e) { LOG(tag + ': start failed: ' + (e && (e.name + ' ' + e.message))); }
+      setTimeout(function () { try { r.stop(); LOG(tag + ': stop after 6 s'); } catch (e) {} }, 6000);
+    }
+    document.querySelectorAll('[data-listen]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var tag = b.dataset.listen;
+        if (!SR) return LOG(tag + ': no speech recognition in this browser');
+        if (tag === '1') {
+          LOG('1: tap');
+          window.PEWE_HEAR({ alternatives: 3 }).done.then(function (r) { LOG('1: result "' + r.text + '"' + (r.error ? ' · error ' + r.error : '')); });
+        } else if (tag === '2') {
+          LOG('2: tap (a new listener)');
+          plain('2', new SR());
+        } else {
+          LOG('3: tap (' + (same ? 'the same listener as before' : 'first time') + ')');
+          if (!same) same = new SR();
+          plain('3', same);
+        }
+      });
+    });
+
+    document.getElementById('ckClear').addEventListener('click', function () { window.__peweLog = []; paint(); });
+    document.getElementById('ckCopy').addEventListener('click', function () {
+      var text = (window.__peweLog || []).join('\n') + '\n\n' + document.getElementById('ckInfo').textContent;
+      var b = this;
+      try { navigator.clipboard.writeText(text).then(function () { b.textContent = 'Copied ✓'; }, function () { select(); }); } catch (e) { select(); }
+      function select() { var r = document.createRange(); r.selectNodeContents(logEl); var s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Selected: copy it'; }
+    });
+    paint();
+  })();
+  </script>
+</body>
+</html>

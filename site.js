@@ -161,6 +161,23 @@
   // PEWE_HEAR({ alternatives, sentence, quietMs, maxMs }) -> { stop(), done: Promise<{ alts, text, error }> }
   var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   window.PEWE_IOS = IOS;
+  // A short log of every microphone and voice step (shown on the check page, check/; also in the console).
+  window.PEWE_LOG = function (m) {
+    var L = window.__peweLog = window.__peweLog || [];
+    L.push((performance.now() / 1000).toFixed(2) + 's  ' + m);
+    if (L.length > 400) L.shift();
+    try { document.dispatchEvent(new CustomEvent('pewe-log')); } catch (e) { /* ignore */ }
+  };
+  var LOG = window.PEWE_LOG;
+  // iPhone and iPad (Safari 17 and later): tell the phone whether the page is recording or playing sound.
+  // Left in "recording" after listening, the speaker can stay quiet and the next recording can stay empty;
+  // "playing" also plays when the phone is on silent.
+  function audioSession(type) {
+    try {
+      if (navigator.audioSession && navigator.audioSession.type !== type) { navigator.audioSession.type = type; LOG('audio session: ' + type); }
+    } catch (e) { LOG('audio session error: ' + (e && e.message)); }
+  }
+  window.PEWE_AUDIO_SESSION = audioSession;
   // Only one listener at a time. When listening ends it is always fully let go (abort): an iPhone that is still
   // holding the microphone hears nothing the next time, and keeps the speaker quiet (no sound for "Listen").
   var listening = null;
@@ -172,7 +189,7 @@
     api.done = new Promise(function (resolve) {
       if (!SRC) return resolve({ alts: [], text: '', error: 'unsupported' });
       try { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch (e) { /* ignore */ }
-      if (listening) { try { listening.abort(); } catch (e) { /* ignore */ } listening = null; } // one that never let go
+      if (listening) { LOG('mic: letting go of an old listener'); try { listening.abort(); } catch (e) { /* ignore */ } listening = null; } // one that never let go
       var r = new SRC(), alts = [], text = '', error = '', finished = false, quiet = null, cap = null, backstop = null;
       r.lang = (window.PEWE_L && window.PEWE_L.bcp) || 'en-US';
       r.maxAlternatives = o.alternatives || 1; r.continuous = false; r.interimResults = true;
@@ -181,19 +198,23 @@
         try { r.abort(); } catch (e) { /* ignore */ }
         if (listening === r) listening = null;
         window.PEWE_MIC_FREE_AT = Date.now();
+        LOG('mic: let go');
+        audioSession('playback');
       }
       function end() {
         if (finished) return;
         finished = true; clearTimeout(quiet); clearTimeout(cap); clearTimeout(backstop);
+        LOG('mic: done, heard "' + text + '"' + (error ? ', error ' + error : ''));
         letGo();
         resolve({ alts: alts, text: text, error: text ? '' : error });
       }
-      function stop() { if (finished) return; try { r.stop(); } catch (e) { /* ignore */ } clearTimeout(backstop); backstop = setTimeout(end, 1000); }
+      function stop() { if (finished) return; LOG('mic: stop'); try { r.stop(); } catch (e) { /* ignore */ } clearTimeout(backstop); backstop = setTimeout(function () { LOG('mic: no "end" from the browser, going on'); end(); }, 1000); }
       r.onresult = function (e) {
         var parts = [];
         for (var i = 0; i < e.results.length; i++) parts.push(e.results[i][0].transcript);
         var heard = parts.join(' ').replace(/\s+/g, ' ').trim();
         if (heard) {
+          if (heard !== text) LOG('mic: heard "' + heard + '"' + (e.results[e.results.length - 1].isFinal ? ' (final)' : ''));
           text = heard;
           var first = e.results[0], list = [];
           for (var k = 0; k < first.length; k++) { var t = (first[k].transcript || '').trim(); if (t) list.push(t); }
@@ -201,10 +222,13 @@
         }
         clearTimeout(quiet); quiet = setTimeout(stop, o.quietMs || (o.sentence ? 2000 : 1200));
       };
-      r.onerror = function (e) { error = e.error || 'error'; };
-      r.onend = end;
+      r.onerror = function (e) { error = e.error || 'error'; LOG('mic: error ' + error); };
+      r.onend = function () { LOG('mic: end'); end(); };
+      if (r.addEventListener) ['start', 'audiostart', 'soundstart', 'speechstart', 'speechend', 'audioend', 'nomatch'].forEach(function (ev) { r.addEventListener(ev, function () { LOG('mic: ' + ev); }); });
       listening = r;
-      try { r.start(); } catch (e) { error = 'busy'; return end(); }
+      audioSession('play-and-record');
+      LOG('mic: start (' + r.lang + ')');
+      try { r.start(); } catch (e) { error = 'busy'; LOG('mic: start failed ' + (e && e.message)); return end(); }
       cap = setTimeout(stop, o.maxMs || (o.sentence ? 20000 : 8000));
       api.stop = stop;
     });
@@ -234,19 +258,25 @@
   // - if nothing has started after 2 seconds, the same text is tried once more with the iPhone's own voice.
   // The page's own code (onend, onboundary, …) works the same.
   (function () {
-    if (!IOS || !('speechSynthesis' in window)) return;
+    if (!('speechSynthesis' in window)) return;
     var ss = window.speechSynthesis;
     var realSpeak = ss.speak.bind(ss), realCancel = ss.cancel.bind(ss);
+    window.PEWE_SPEECH_RAW = { speak: realSpeak, cancel: realCancel }; // the browser's own, for the check page
+    if (!IOS) return;
     var lastCancel = 0, keep = [], unlocked = false;
     ss.cancel = function () { if (ss.speaking || ss.pending) { lastCancel = Date.now(); realCancel(); } };
     function go(u) {
       try { ss.resume(); } catch (e) { /* ignore */ }
+      audioSession('playback');
+      if (u.addEventListener) ['start', 'end', 'error'].forEach(function (ev) { u.addEventListener(ev, function (x) { LOG('voice: ' + ev + (x && x.error ? ' ' + x.error : '') + ' "' + u.text + '"'); }); });
+      LOG('voice: speak "' + u.text + '"' + (u.voice ? ' (' + u.voice.name + ')' : ''));
       realSpeak(u);
       if (u.__retry) return;
       var started = false;
       u.addEventListener('start', function () { started = true; });
       setTimeout(function () {
         if (started || ss.speaking || keep.indexOf(u) < 0) return;
+        LOG('voice: nothing started after 2 s, trying the iPhone\'s own voice');
         var v = new SpeechSynthesisUtterance(u.text); // again, with the iPhone's own voice for this language
         v.lang = u.lang; v.rate = u.rate; v.pitch = u.pitch; v.volume = u.volume; v.__retry = true;
         ['onstart', 'onend', 'onerror', 'onboundary', 'onpause', 'onresume'].forEach(function (k) { if (u[k]) v[k] = u[k]; });

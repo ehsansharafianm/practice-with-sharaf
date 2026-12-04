@@ -77,6 +77,27 @@ for (const [page, lang, word] of [['vocabulary/', 'es', 'bueno'], ['vocabulary/'
 const none = await run({ page: 'vocabulary/', lang: 'es', mode: 'none', word: 'bueno', iphone: true });
 check('iPhone browser without speech recognition: "open the site in Safari"', /Safari/.test(none.msg + none.box), (none.msg + none.box).slice(0, 110));
 
+// The check page (check/): every button writes to the log, on a pretend iPhone
+{
+  const p = await b.newPage();
+  const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.setUserAgent(IPHONE);
+  await p.evaluateOnNewDocument(() => {
+    localStorage.setItem('pewe-lang', 'en');
+    class FakeSR { start() { setTimeout(() => { this.onstart && this.onstart(); this.onresult && this.onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'hello' }], { isFinal: true })] }); this.onend && this.onend(); }, 200); } stop() {} abort() {} addEventListener() {} }
+    window.SpeechRecognition = FakeSR; window.webkitSpeechRecognition = FakeSR;
+  });
+  await p.goto(BASE + 'check/', { waitUntil: 'networkidle0' });
+  for (const sel of ['[data-play="A"]', '[data-play="B"]', '[data-play="C"]', '[data-listen="1"]', '[data-listen="2"]', '[data-listen="3"]']) { await p.click(sel); await new Promise((r) => setTimeout(r, 400)); }
+  await new Promise((r) => setTimeout(r, 2500));
+  const log = await p.$eval('#ckLog', (e) => e.textContent);
+  const info = await p.$eval('#ckInfo', (e) => e.textContent);
+  { const want = ['A: tap', 'B: tap', 'C: tap', '1: result "hello"', '2: heard "hello"', '3: heard "hello"']; const miss = want.filter((x) => !log.includes(x)); check('Check page: A, B, C, 1, 2, 3 all write to the log', !miss.length, miss.length ? 'missing: ' + miss.join(', ') : ''); }
+  check('Check page: shows the device facts', /iPhone\/iPad: yes/.test(info) && /Speech recognition: yes/.test(info), info.split('\n')[1]);
+  check('Check page: no page errors', errs.length === 0, errs.join(' | '));
+  await p.close();
+}
+
 await b.close();
 console.log(fails ? `\n${fails} check(s) failed` : '\nAll checks passed');
 process.exit(fails ? 1 : 0);
